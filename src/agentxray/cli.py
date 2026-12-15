@@ -28,6 +28,8 @@ def main(argv=None):
     w.add_argument("--poll", action="store_true", help="poll even if the server offers IDLE")
     w.add_argument("--json", action="store_true")
     a = p.parse_args(argv)
+    if a.cmd == "watch" and a.interval < 1:
+        p.error("--interval must be at least 1 second")
     return scan_cmd(a) if a.cmd == "scan" else watch_cmd(a)
 
 

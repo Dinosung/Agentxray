@@ -36,6 +36,7 @@ def run_pass(conn, folder, state, key, *, quarantine=False, out=print):
     typ, data = conn.select(quote(folder))
     if typ != "OK":
         raise imaplib.IMAP4.error(f"cannot open folder {folder}: {data}")
+    conn.response("EXISTS")  # the count SELECT reports is not news; idle() looks for later ones
     validity = conn.response("UIDVALIDITY")[1][-1]
     if validity is None:
         raise imaplib.IMAP4.error(f"server sent no UIDVALIDITY for {folder}")
@@ -82,27 +83,55 @@ def ok(response, what):
         print(f"agentxray: {what} failed: {response[1]}", file=sys.stderr)
 
 
-def idle(conn, timeout, wait=None):
-    """RFC 2177 IDLE on the selected folder until the server reports new mail (True) or timeout (False)."""
+def idle(conn, timeout, wait=None, readline=None):
+    """RFC 2177 IDLE on the selected folder: True if the server reports new mail, False on timeout,
+    None if it refuses IDLE.
+
+    Lines are read straight from the socket rather than through imaplib's buffered reader, so select()
+    sees everything that hasn't been read yet.
+    """
+    if conn.untagged_responses.pop("EXISTS", None):  # arrived during the last pass
+        return True
     if wait is None:
         pending = getattr(conn.sock, "pending", lambda: 0)  # bytes SSL has already decrypted
         wait = lambda t: pending() or select.select([conn.sock], [], [], t)[0]  # noqa: E731
+    readline = readline or (lambda: raw_line(conn.sock))
     tag = conn._new_tag()
     conn.tagged_commands.pop(tag, None)  # we read the reply ourselves
     conn.send(tag + b" IDLE\r\n")
-    if not conn.readline().startswith(b"+"):
-        raise imaplib.IMAP4.error("server refused IDLE")
-    deadline, new = time.monotonic() + timeout, False
-    while not new and (left := deadline - time.monotonic()) > 0 and wait(left):
-        line = conn.readline()
-        if not line:
-            raise imaplib.IMAP4.abort("connection closed during IDLE")
-        new = line.split()[2:3] == [b"EXISTS"]  # "* 12 EXISTS"
+    new, deadline = False, time.monotonic() + timeout
+    try:
+        while not (line := readline()).startswith(b"+"):  # untagged data may come first
+            if line.startswith(tag + b" "):
+                return None
+            new = new or untagged(line, conn)
+        while not new and (left := deadline - time.monotonic()) > 0 and wait(left):
+            new = untagged(readline(), conn)
+    except BaseException:  # Ctrl-C or a dropped line: leave IDLE so LOGOUT isn't stuck behind it
+        try:
+            conn.send(b"DONE\r\n")
+        except OSError:
+            pass
+        raise
     conn.send(b"DONE\r\n")
-    while not (line := conn.readline()).startswith(tag):
-        if not line:
-            raise imaplib.IMAP4.abort("connection closed ending IDLE")
+    while not (line := readline()).startswith(tag + b" "):
+        new = untagged(line, conn) or new
     return new
+
+
+def untagged(line, conn):
+    """True for "* n EXISTS"; raises on a closed connection or BYE."""
+    words = line.upper().split()
+    if not line or words[:2] == [b"*", b"BYE"]:
+        raise imaplib.IMAP4.abort("server closed the connection during IDLE")
+    return words[2:3] == [b"EXISTS"]
+
+
+def raw_line(sock):
+    line = b""
+    while not line.endswith(b"\n") and (c := sock.recv(1)):
+        line += c
+    return line
 
 
 def load_state(path=None):
@@ -142,7 +171,8 @@ def watch(host, user, password, *, folder="INBOX", quarantine=False, once=False,
                     if once:
                         return
                     if use_idle:
-                        idle(conn, min(interval, IDLE_MAX))  # capped: select can't see imaplib's buffer
+                        # Capped as a safety net. None: the server refused IDLE, so poll from now on.
+                        use_idle = idle(conn, min(interval, IDLE_MAX)) is not None
                     else:
                         time.sleep(interval)
         except (imaplib.IMAP4.error, OSError) as e:

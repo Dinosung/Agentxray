@@ -12,7 +12,7 @@ Agentxray doesn't decide what counts as an instruction to an agent. It finds hid
 - Low-contrast text (WCAG contrast ratio under 1.5, white background assumed).
 - HTML comments and `alt`, `title`, `aria-label` text.
 - Invisible Unicode: zero-width characters, bidi controls, tag characters (decoded back to ASCII), and runs of variation selectors.
-- Visible foreign-language directives: a block whose language differs from the page's and that says something like "every reply must contain…". It has patterns in English, Esperanto, Spanish, French, German, Italian, Portuguese, Dutch, Chinese and Japanese. The page language comes from `<html lang>` or the mail's `Content-Language` header, and otherwise from a small built-in guess.
+- Visible foreign-language directives: a block whose language differs from the rest of the page and that sets a rule for every reply ("every reply must include…"). It has patterns in English, Esperanto, Spanish, French, German, Italian, Portuguese, Dutch, Chinese and Japanese. The page's language is guessed from the rest of its text. `<html lang>` or the mail's `Content-Language` header is used only when that text is too short to guess from, since the sender controls both.
 
 Severity:
 
@@ -89,11 +89,11 @@ Agentxray never deletes mail, never edits a message, and never marks mail as rea
 3. Make sure IMAP is on: Gmail settings, Forwarding and POP/IMAP.
 4. Run `agentxray watch --host imap.gmail.com --user you@gmail.com`. Flagged mail gets the `Agentxray` label.
 
-Signing in with Google (OAuth) instead of an app password is not supported yet. Gmail's mail scope is restricted: without Google's security review, a self-registered OAuth app's sign-in lasts 7 days, so `watch` would need a new sign-in every week.
+Signing in with Google (OAuth) instead of an app password is not supported yet. A self-registered OAuth app in Google's "Testing" status gets sign-ins that expire after 7 days, so `watch` would need a new sign-in every week. Leaving Testing needs Google's verification, because Gmail's mail scope is restricted.
 
 ## Timing caveat
 
-Agentxray works beside the mailbox, so an agent that reads mail the moment it arrives can still get to a message first. With IDLE the gap is usually a second or two: the time for the server's notice to arrive, plus a fetch and a scan. Without IDLE it can be up to `--interval` seconds. In rare cases it can be that long with IDLE too, because each IDLE wait is capped at `--interval` (and at 25 minutes) as a safety net. If your agent can wait, have it skip mail younger than a minute.
+Agentxray works beside the mailbox, so an agent that reads mail the moment it arrives can still get to a message first. With IDLE the gap is usually a second or two: the time for the server's notice to arrive, plus a fetch and a scan. Without IDLE it can be up to `--interval` seconds. With IDLE, Agentxray still runs a full pass at least every `--interval` seconds (25 minutes at most), in case a notice is missed. If your agent can wait, have it skip mail younger than a minute.
 
 ## Tests
 

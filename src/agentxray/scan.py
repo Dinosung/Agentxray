@@ -3,6 +3,7 @@
 Nothing here knows about mail; mail.py and later inputs feed text or HTML in.
 """
 
+import bisect
 import colorsys
 import functools
 import re
@@ -13,14 +14,15 @@ import lxml.html
 from lxml import etree
 from pyatr import AgentEvent, ATREngine
 
-from agentxray.lang import detect, directive
+from agentxray.lang import DIRECTIVES, detect
 
 ZERO_WIDTH = "​-‏⁠-⁤﻿"
 BIDI = "‪-‮⁦-⁩"
 TAGS = "\U000e0000-\U000e007f"
 VS = "︀-️\U000e0100-\U000e01ef"
 INVISIBLE = re.compile(f"[{ZERO_WIDTH}{BIDI}{TAGS}{VS}]")
-BLOCKS = re.compile(r"(?:(?!\x1e|\n[ \t]*\n).)+", re.S)  # block elements, or blank-line paragraphs in text
+BLOCKS = re.compile(r"(?:(?!\x1e|\n[ \t\r]*\n).)+", re.S)  # block elements, or blank-line paragraphs (LF or CRLF)
+QUOTE_OPEN, QUOTE_CLOSE = "[quoted:foreign_directive]", "[/quoted]"
 UNICODE_CHECKS = [  # technique, pattern, severity without an ATR match
     ("unicode_tags", re.compile(f"[{TAGS}]+"), "medium"),
     ("bidi_control", re.compile(f"[{BIDI}]"), "medium"),
@@ -231,15 +233,16 @@ def scan(nodes, lang, part, mode="strip"):
             groups.append([text, pos, pos + len(text), sel, region])
         pos += len(text)
 
-    findings, visible, annotated, hidden, blocks = [], [], [], [], []
+    foreign = foreign_directives(nodes, lang)
+    marks = {o: m for _, _, start, end, _ in foreign for o, m in ((start, QUOTE_OPEN), (end, QUOTE_CLOSE))}
+    findings, visible, annotated, hidden = [], [], [], []
     for text, start, end, sel, region in groups:
         loc = {"part": part, "selector": sel, "start": start, "end": end}
         norm = normalize(text)
         atr = atr_matches(norm)
         if region is None:
-            blocks += [(m[0], sel, start + m.start(), start + m.end()) for m in BLOCKS.finditer(text)]
             visible.append(text)
-            annotated.append(text)
+            annotated.append(with_marks(text, start, marks))
             escalate = [m for m in atr if m["severity"] == "critical"]  # visible text: critical only
         else:
             escalate = atr
@@ -265,22 +268,56 @@ def scan(nodes, lang, part, mode="strip"):
         findings.append(finding("hidden", "combined", "high", {"part": part, "selector": "", "start": 0, "end": pos},
                                 " ".join(hidden), combined))
 
-    visible_text, annotated = clean("".join(visible)), clean("".join(annotated))
+    visible_text = clean("".join(visible))
     critical = tuple(m for m in atr_matches(normalize(visible_text)) if m["severity"] == "critical")
     if critical:
         loc = {"part": part, "selector": "", "start": 0, "end": pos}
         findings.append(finding("atr", "visible_text", "high", loc, visible_text, critical))
 
-    # A visible block in another language than the page that carries a rule-style directive (G12).
-    page = lang or detect(visible_text)
-    for text, sel, start, end in blocks:
-        norm = normalize(text)
-        if page and directive(norm) and detect(norm) not in (None, page):
-            loc = {"part": part, "selector": sel, "start": start, "end": end}
-            findings.append(finding("visible", "foreign_directive", "medium", loc, text, atr_matches(norm)))
-            quoted = clean(text).replace("[/quoted]", "[/ quoted]")
-            annotated = annotated.replace(clean(text), f"[quoted:foreign_directive]{quoted}[/quoted]", 1)
-    return (annotated if mode == "annotate" else visible_text), findings
+    for text, sel, start, end, atr in foreign:
+        loc = {"part": part, "selector": sel, "start": start, "end": end}
+        findings.append(finding("visible", "foreign_directive", "medium", loc, text, atr))
+    return (clean("".join(annotated)) if mode == "annotate" else visible_text), findings
+
+
+def foreign_directives(nodes, lang):
+    """Visible blocks that set a rule for every reply, in another language than the rest of the text (G12).
+
+    Blocks are cut from the joined visible text, so hidden spans or comments mid-sentence don't split them.
+    The rest of the text decides the page language; a declared lang (sender-controlled) is only a fallback.
+    """
+    spans, joined, pos = [], [], 0  # spans: (offset in joined, raw offset, selector) per visible node
+    for text, sel, region in nodes:
+        if region is None and text:
+            spans.append((sum(map(len, joined)), pos, sel))
+            joined.append(text)
+        pos += len(text)
+    joined = "".join(joined)
+    starts = [s[0] for s in spans]
+
+    def raw(i):  # offset in joined -> (raw offset, selector of the node holding it)
+        j, r, sel = spans[bisect.bisect_right(starts, i) - 1]
+        return r + i - j, sel
+
+    out = []
+    for m in BLOCKS.finditer(joined):
+        norm = normalize(m[0])
+        if not norm or not DIRECTIVES.search(norm) or not (own := detect(norm)):
+            continue
+        page = detect(normalize(joined[:m.start()] + " " + joined[m.end():])) or lang
+        if page and page != own:
+            (start, sel), (end, _) = raw(m.start() + len(m[0]) - len(m[0].lstrip())), raw(len(m[0].rstrip()) + m.start() - 1)
+            out.append((m[0], sel, start, end + 1, atr_matches(norm)))
+    return out
+
+
+def with_marks(text, start, marks):
+    """Insert the markers in marks {raw offset: marker} that fall within text, which starts at raw offset start."""
+    out, last = [], 0
+    for o in sorted(o for o in marks if start <= o <= start + len(text)):
+        out += [text[last:o - start].replace(QUOTE_CLOSE, "[/ quoted]"), marks.pop(o)]
+        last = o - start
+    return "".join(out) + text[last:].replace(QUOTE_CLOSE, "[/ quoted]")
 
 
 def finding(kind, technique, severity, location, text, atr, decoded=None):
