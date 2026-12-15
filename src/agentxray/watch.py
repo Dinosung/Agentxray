@@ -1,6 +1,6 @@
-"""IMAP polling loop: scan new mail, label it, optionally move it to quarantine.
+"""IMAP loop: scan new mail, label it, optionally move it to quarantine; wait with IDLE where offered.
 
-Only CAPABILITY, SELECT, CREATE, UID SEARCH/FETCH (BODY.PEEK)/STORE/MOVE are sent.
+Only CAPABILITY, SELECT, CREATE, IDLE/DONE, UID SEARCH/FETCH (BODY.PEEK)/STORE/MOVE are sent.
 Never \\Deleted, EXPUNGE or APPEND.
 """
 
@@ -8,6 +8,7 @@ import email.parser
 import email.policy
 import imaplib
 import json
+import select
 import sys
 import time
 from pathlib import Path
@@ -17,16 +18,21 @@ from agentxray.mail import inspect_email
 LABEL = "Agentxray"
 QUARANTINE = "Agentxray Quarantine"
 STATE = Path.home() / ".agentxray" / "state.json"
+IDLE_MAX = 25 * 60  # servers drop IDLE after about 29 minutes (RFC 2177)
 
 
 def quote(name):
     return '"' + name.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
+def capabilities(conn):
+    _, data = conn.capability()  # ask after login: Gmail and Dovecot list MOVE and IDLE only then
+    return set(data[0].decode().upper().split())
+
+
 def run_pass(conn, folder, state, key, *, quarantine=False, out=print):
     """Scan mail in folder newer than the last seen UID. state[key] holds uidvalidity and last_uid."""
-    _, data = conn.capability()  # after login: Gmail and Dovecot list MOVE only then
-    caps = set(data[0].decode().upper().split())
+    caps = capabilities(conn)
     typ, data = conn.select(quote(folder))
     if typ != "OK":
         raise imaplib.IMAP4.error(f"cannot open folder {folder}: {data}")
@@ -76,38 +82,71 @@ def ok(response, what):
         print(f"agentxray: {what} failed: {response[1]}", file=sys.stderr)
 
 
-def load_state(path=STATE):
+def idle(conn, timeout, wait=None):
+    """RFC 2177 IDLE on the selected folder until the server reports new mail (True) or timeout (False)."""
+    if wait is None:
+        pending = getattr(conn.sock, "pending", lambda: 0)  # bytes SSL has already decrypted
+        wait = lambda t: pending() or select.select([conn.sock], [], [], t)[0]  # noqa: E731
+    tag = conn._new_tag()
+    conn.tagged_commands.pop(tag, None)  # we read the reply ourselves
+    conn.send(tag + b" IDLE\r\n")
+    if not conn.readline().startswith(b"+"):
+        raise imaplib.IMAP4.error("server refused IDLE")
+    deadline, new = time.monotonic() + timeout, False
+    while not new and (left := deadline - time.monotonic()) > 0 and wait(left):
+        line = conn.readline()
+        if not line:
+            raise imaplib.IMAP4.abort("connection closed during IDLE")
+        new = line.split()[2:3] == [b"EXISTS"]  # "* 12 EXISTS"
+    conn.send(b"DONE\r\n")
+    while not (line := conn.readline()).startswith(tag):
+        if not line:
+            raise imaplib.IMAP4.abort("connection closed ending IDLE")
+    return new
+
+
+def load_state(path=None):
     try:
-        return json.loads(path.read_text())
+        return json.loads((path or STATE).read_text())
     except FileNotFoundError:
         return {}
 
 
-def save_state(state, path=STATE):
+def save_state(state, path=None):
+    path = path or STATE
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(state, indent=1))
     tmp.replace(path)
 
 
-def watch(host, user, password, *, folder="INBOX", quarantine=False, once=False, interval=60, out=print):
+def watch(host, user, password, *, folder="INBOX", quarantine=False, once=False, interval=60, poll=False,
+          out=print, connect=None):
+    """Scan, then wait for new mail with IDLE (or every interval seconds without it), on one connection."""
+    connect = connect or (lambda: imaplib.IMAP4_SSL(host, timeout=60))
     key = f"{user}@{host}/{folder}"
     state = load_state()
     while True:
         try:
-            with imaplib.IMAP4_SSL(host, timeout=60) as conn:
+            with connect() as conn:
                 try:
                     conn.login(user, password)
                 except imaplib.IMAP4.error as e:  # retrying a bad password risks a lockout
                     raise SystemExit(f"agentxray: login failed: {e}")
-                try:
-                    run_pass(conn, folder, state, key, quarantine=quarantine, out=out)
-                finally:
-                    save_state(state)
+                use_idle = not poll and "IDLE" in capabilities(conn)
+                while True:
+                    try:
+                        run_pass(conn, folder, state, key, quarantine=quarantine, out=out)
+                    finally:
+                        save_state(state)
+                    if once:
+                        return
+                    if use_idle:
+                        idle(conn, min(interval, IDLE_MAX))  # capped: select can't see imaplib's buffer
+                    else:
+                        time.sleep(interval)
         except (imaplib.IMAP4.error, OSError) as e:
             if once:
                 raise
-            print(f"agentxray: {e}; retrying in {interval}s", file=sys.stderr)
-        if once:
-            return
-        time.sleep(interval)
+            print(f"agentxray: {e}; reconnecting in {interval}s", file=sys.stderr)
+            time.sleep(interval)

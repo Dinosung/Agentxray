@@ -15,8 +15,8 @@ def inspect_email(raw: bytes, *, mode: str = "strip"):
         if ctype not in texts or part.get_content_disposition() == "attachment":
             continue
         body = content(part)
-        nodes = html_nodes(body) if ctype == "text/html" else [(body, "", None)]
-        visible, found = scan(nodes, f"part {i}: {ctype}", mode)
+        nodes, lang = html_nodes(body) if ctype == "text/html" else ([(body, "", None)], None)
+        visible, found = scan(nodes, lang or language(msg), f"part {i}: {ctype}", mode)
         texts[ctype].append(visible)
         findings += found
     return result("\n\n".join(texts["text/html"] or texts["text/plain"]), findings)
@@ -27,3 +27,8 @@ def content(part):
         return part.get_content()
     except (LookupError, ValueError):  # unknown or broken charset
         return (part.get_payload(decode=True) or b"").decode("utf-8", "replace")
+
+
+def language(msg):
+    """Content-Language header, if the sender declared one."""
+    return str(msg.get("Content-Language", "")).strip().lower()[:2] or None

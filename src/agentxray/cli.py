@@ -24,7 +24,8 @@ def main(argv=None):
     w.add_argument("--folder", default="INBOX")
     w.add_argument("--quarantine", action="store_true")
     w.add_argument("--once", action="store_true")
-    w.add_argument("--interval", type=int, default=60)
+    w.add_argument("--interval", type=int, default=60, help="seconds between polls, and before reconnecting")
+    w.add_argument("--poll", action="store_true", help="poll even if the server offers IDLE")
     w.add_argument("--json", action="store_true")
     a = p.parse_args(argv)
     return scan_cmd(a) if a.cmd == "scan" else watch_cmd(a)
@@ -67,7 +68,7 @@ def watch_cmd(a):
 
     try:
         watch(a.host, a.user, password, folder=a.folder, quarantine=a.quarantine, once=a.once,
-              interval=a.interval, out=out)
+              interval=a.interval, poll=a.poll, out=out)
     except KeyboardInterrupt:
         pass
     except (OSError, imaplib.IMAP4.error) as e:  # --once

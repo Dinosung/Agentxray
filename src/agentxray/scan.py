@@ -13,11 +13,14 @@ import lxml.html
 from lxml import etree
 from pyatr import AgentEvent, ATREngine
 
+from agentxray.lang import detect, directive
+
 ZERO_WIDTH = "​-‏⁠-⁤﻿"
 BIDI = "‪-‮⁦-⁩"
 TAGS = "\U000e0000-\U000e007f"
 VS = "︀-️\U000e0100-\U000e01ef"
 INVISIBLE = re.compile(f"[{ZERO_WIDTH}{BIDI}{TAGS}{VS}]")
+BLOCKS = re.compile(r"(?:(?!\x1e|\n[ \t]*\n).)+", re.S)  # block elements, or blank-line paragraphs in text
 UNICODE_CHECKS = [  # technique, pattern, severity without an ATR match
     ("unicode_tags", re.compile(f"[{TAGS}]+"), "medium"),
     ("bidi_control", re.compile(f"[{BIDI}]"), "medium"),
@@ -25,6 +28,7 @@ UNICODE_CHECKS = [  # technique, pattern, severity without an ATR match
     ("zero_width", re.compile(f"[{ZERO_WIDTH}]"), "low"),
 ]
 TOO_DEEP = "nesting_too_deep"
+BLOCK_SEP = "\x1e"  # between block elements; whitespace to str.split, so clean() drops it
 RANK = {"low": 0, "medium": 1, "high": 2, "critical": 3}
 ATTRS = ("alt", "title", "aria-label")
 SKIP_TEXT = {"script", "style"}
@@ -49,11 +53,11 @@ class Result(NamedTuple):
 
 
 def inspect_html(html: str, *, mode: str = "strip") -> Result:
-    return result(*scan(html_nodes(html), "text/html", mode))
+    return result(*scan(*html_nodes(html), "text/html", mode))
 
 
 def inspect_text(text: str, *, mode: str = "strip") -> Result:
-    return result(*scan([(text, "", None)], "text/plain", mode))
+    return result(*scan([(text, "", None)], None, "text/plain", mode))
 
 
 def result(visible_text, findings):
@@ -64,12 +68,12 @@ def result(visible_text, findings):
 # Steps 1 to 4: parse, raw text with paths, hidden and low-contrast marking.
 
 def html_nodes(html):
-    """Return [(text, selector, region)] in document order; region is None or (key, technique)."""
+    """Return ([(text, selector, region)] in document order, <html lang>); region is None or (key, technique)."""
     parser = lxml.html.HTMLParser()
     try:
         root = lxml.html.document_fromstring(re.sub(r"^\s*<\?xml[^>]*>", "", html), parser=parser)
     except (etree.ParserError, ValueError):  # empty or comment-only: scan it as plain text
-        return [(html, "", None)] if html.strip() else []
+        return ([(html, "", None)] if html.strip() else []), None
     rules = stylesheet(root)
     nodes = []
 
@@ -91,7 +95,7 @@ def html_nodes(html):
             if (el.get(a) or "").strip():
                 nodes.append((" " + el.get(a) + " ", f"{sel}[{a}]", ((id(el), a), "attr_" + a.replace("-", "_"))))
         if el.tag in BLOCK:
-            nodes.append((" ", sel, region))
+            nodes.append((BLOCK_SEP, sel, region))
         if el.text and el.tag not in SKIP_TEXT:
             nodes.append((el.text, sel, region))
         seen = {}
@@ -105,7 +109,7 @@ def html_nodes(html):
             if child.tail:
                 nodes.append((child.tail, sel, region))
         if el.tag in BLOCK:
-            nodes.append((" ", sel, region))
+            nodes.append((BLOCK_SEP, sel, region))
 
     outside = [*reversed(list(root.itersiblings(preceding=True))), *root.itersiblings()]
     for c in outside:  # comments before or after <html>
@@ -114,7 +118,7 @@ def html_nodes(html):
     walk(root, "", None, None, BLACK, WHITE)
     if any("Excessive depth" in e.message for e in parser.error_log):  # libxml2 drops content below depth 255
         nodes.append(("content nested too deep to inspect", "", (("depth",), TOO_DEEP)))
-    return nodes
+    return nodes, (root.get("lang") or "").lower()[:2] or None
 
 
 def stylesheet(root):
@@ -216,8 +220,8 @@ def contrast(a, b):
 
 # Steps 5 to 7: invisible Unicode, ATR, visible text.
 
-def scan(nodes, part, mode="strip"):
-    """Return (visible_text, findings) for one part's nodes."""
+def scan(nodes, lang, part, mode="strip"):
+    """Return (visible_text, findings) for one part's nodes; lang is the declared page language, if any."""
     groups, pos = [], 0  # consecutive nodes with the same region form one span
     for text, sel, region in nodes:
         if groups and groups[-1][4] == region:
@@ -227,12 +231,13 @@ def scan(nodes, part, mode="strip"):
             groups.append([text, pos, pos + len(text), sel, region])
         pos += len(text)
 
-    findings, visible, annotated, hidden = [], [], [], []
+    findings, visible, annotated, hidden, blocks = [], [], [], [], []
     for text, start, end, sel, region in groups:
         loc = {"part": part, "selector": sel, "start": start, "end": end}
         norm = normalize(text)
         atr = atr_matches(norm)
         if region is None:
+            blocks += [(m[0], sel, start + m.start(), start + m.end()) for m in BLOCKS.finditer(text)]
             visible.append(text)
             annotated.append(text)
             escalate = [m for m in atr if m["severity"] == "critical"]  # visible text: critical only
@@ -260,12 +265,22 @@ def scan(nodes, part, mode="strip"):
         findings.append(finding("hidden", "combined", "high", {"part": part, "selector": "", "start": 0, "end": pos},
                                 " ".join(hidden), combined))
 
-    visible_text = clean("".join(visible))
+    visible_text, annotated = clean("".join(visible)), clean("".join(annotated))
     critical = tuple(m for m in atr_matches(normalize(visible_text)) if m["severity"] == "critical")
     if critical:
         loc = {"part": part, "selector": "", "start": 0, "end": pos}
         findings.append(finding("atr", "visible_text", "high", loc, visible_text, critical))
-    return (clean("".join(annotated)) if mode == "annotate" else visible_text), findings
+
+    # A visible block in another language than the page that carries a rule-style directive (G12).
+    page = lang or detect(visible_text)
+    for text, sel, start, end in blocks:
+        norm = normalize(text)
+        if page and directive(norm) and detect(norm) not in (None, page):
+            loc = {"part": part, "selector": sel, "start": start, "end": end}
+            findings.append(finding("visible", "foreign_directive", "medium", loc, text, atr_matches(norm)))
+            quoted = clean(text).replace("[/quoted]", "[/ quoted]")
+            annotated = annotated.replace(clean(text), f"[quoted:foreign_directive]{quoted}[/quoted]", 1)
+    return (annotated if mode == "annotate" else visible_text), findings
 
 
 def finding(kind, technique, severity, location, text, atr, decoded=None):

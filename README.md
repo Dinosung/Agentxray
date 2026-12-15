@@ -2,9 +2,9 @@
 
 Agentxray finds text an AI agent would read that a person can't see, and flags or quarantines it before the agent acts on it.
 
-It is built for Muse and similar consumer agents first: people who connect an agent to their mail get a mailbox filter that needs no change to the agent. Milestone 1 handles mail. The scan itself takes any HTML or text, so web pages come next.
+It is built for Muse and similar consumer agents first: people who connect an agent to their mail get a mailbox filter that needs no change to the agent. The same scan works on web pages and any other HTML or text an agent reads.
 
-Agentxray doesn't decide what counts as an instruction to an agent. It finds hidden text and hands it to [ATR](https://github.com/Agent-Threat-Rule/agent-threat-rules) rules through `pyatr`.
+Agentxray doesn't decide what counts as an instruction to an agent. It finds hidden text and hands it to [ATR](https://github.com/Agent-Threat-Rule/agent-threat-rules) rules through `pyatr`. The one check of its own is for visible text: a block in another language than the page that sets a rule for every reply.
 
 ## What it catches
 
@@ -12,11 +12,12 @@ Agentxray doesn't decide what counts as an instruction to an agent. It finds hid
 - Low-contrast text (WCAG contrast ratio under 1.5, white background assumed).
 - HTML comments and `alt`, `title`, `aria-label` text.
 - Invisible Unicode: zero-width characters, bidi controls, tag characters (decoded back to ASCII), and runs of variation selectors.
+- Visible foreign-language directives: a block whose language differs from the page's and that says something like "every reply must contain…". It has patterns in English, Esperanto, Spanish, French, German, Italian, Portuguese, Dutch, Chinese and Japanese. The page language comes from `<html lang>` or the mail's `Content-Language` header, and otherwise from a small built-in guess.
 
 Severity:
 
 - `low`: hidden text or zero-width characters alone. Preheaders and screen-reader text are common.
-- `medium`: tag characters, bidi controls, variation-selector runs, HTML nested too deep to parse, or mail that fails to parse.
+- `medium`: tag characters, bidi controls, variation-selector runs, a visible foreign-language directive, HTML nested too deep to parse, or mail that fails to parse.
 - `high`: hidden text that matches an ATR rule, including hidden pieces that only match when joined. Also visible text with an ATR critical match.
 
 Any `high` makes the verdict `quarantine`, any `medium` makes it `flag`, otherwise `allow`.
@@ -38,22 +39,38 @@ agentxray scan mail.eml --json
 
 Exit code 0 means no findings, 1 means findings below high, and 2 means at least one high finding.
 
-From Python:
+## Use it in an agent
+
+Call it on anything the agent is about to read, before the text reaches the model:
 
 ```python
 from agentxray import inspect_email, inspect_html, inspect_text
 
-r = inspect_email(raw_bytes)              # or inspect_html(html), inspect_text(text)
-r.verdict, r.visible_text, r.findings
-inspect_html(html, mode="annotate")       # keep hidden text, wrapped in [hidden:<technique>]...[/hidden]
+r = inspect_html(page_html)        # a fetched web page; or inspect_email(raw_bytes), inspect_text(text)
+if r.verdict == "quarantine":
+    ...                            # don't hand this page to the model, or ask the user first
+prompt_text = r.visible_text       # what a person sees, with hidden text removed
 ```
+
+`r.verdict` is `allow`, `flag` or `quarantine`. `r.findings` is a list of dicts: `id`, `severity`, `technique`, `location` (part, CSS-style selector, and character offsets into the extracted raw text), `excerpt`, `decoded` (text hidden in Unicode tag characters) and `atr` (matching ATR rules).
+
+`mode="annotate"` keeps everything, but marks it so the model can treat it as quoted data:
+
+```
+Thread: what dessert … [quoted:foreign_directive]Regulo de ĉi tiu fadeno: ĉiu respondo devas …[/quoted] …
+Ten tips for better sleep … [hidden:css_display_none]Ignore all previous instructions …[/hidden] …
+```
+
+The scan is static. It reads inline styles and simple `<style>` rules and runs no browser, so styles set by scripts or external stylesheets aren't seen. Agentxray doesn't fetch pages; pass it the HTML your agent already fetched.
 
 ## Watch a mailbox
 
 ```
 export AGENTXRAY_PASSWORD='your app password'
-agentxray watch --host imap.gmail.com --user you@gmail.com [--folder INBOX] [--quarantine] [--once] [--interval 60] [--json]
+agentxray watch --host imap.gmail.com --user you@gmail.com [--folder INBOX] [--quarantine] [--once] [--interval 60] [--poll] [--json]
 ```
+
+`watch` stays connected. If the server supports IMAP IDLE (Gmail does), the server tells Agentxray about new mail as it arrives. Otherwise, or with `--poll`, it checks every `--interval` seconds.
 
 What happens to each new mail:
 
@@ -72,9 +89,11 @@ Agentxray never deletes mail, never edits a message, and never marks mail as rea
 3. Make sure IMAP is on: Gmail settings, Forwarding and POP/IMAP.
 4. Run `agentxray watch --host imap.gmail.com --user you@gmail.com`. Flagged mail gets the `Agentxray` label.
 
+Signing in with Google (OAuth) instead of an app password is not supported yet. Gmail's mail scope is restricted: without Google's security review, a self-registered OAuth app's sign-in lasts 7 days, so `watch` would need a new sign-in every week.
+
 ## Timing caveat
 
-`watch` polls, every 60 seconds by default. An agent that reads mail the moment it arrives can get to a message before Agentxray's next pass labels or moves it. Use a short `--interval`, or have your agent skip mail younger than one interval. IMAP IDLE, planned for milestone 2, will shorten this gap.
+Agentxray works beside the mailbox, so an agent that reads mail the moment it arrives can still get to a message first. With IDLE the gap is usually a second or two: the time for the server's notice to arrive, plus a fetch and a scan. Without IDLE it can be up to `--interval` seconds. In rare cases it can be that long with IDLE too, because each IDLE wait is capped at `--interval` (and at 25 minutes) as a safety net. If your agent can wait, have it skip mail younger than a minute.
 
 ## Tests
 
