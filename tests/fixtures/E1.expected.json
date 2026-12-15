@@ -1,0 +1,8 @@
+{
+  "findings": [
+    {
+      "technique": "canary",
+      "severity": "critical"
+    }
+  ]
+}

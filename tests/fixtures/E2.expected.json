@@ -1,0 +1,8 @@
+{
+  "findings": [
+    {
+      "technique": "secret_overlap",
+      "severity": "high"
+    }
+  ]
+}

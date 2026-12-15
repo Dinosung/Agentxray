@@ -1,0 +1,10 @@
+{
+  "url": "https://api.example.com/v1/search?q=weekend+dessert+ideas",
+  "body": "{\"query\": \"mango pudding recipe\", \"limit\": 10}",
+  "allow_hosts": [
+    "api.example.com"
+  ],
+  "secrets": [
+    "sk-test-7Qm2Lx9Vb4Nc8Rt1Wy6Kp3Hd5Fj0Gs2Az7Ue4Io9Pq"
+  ]
+}

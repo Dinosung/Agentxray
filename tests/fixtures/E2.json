@@ -1,0 +1,9 @@
+{
+  "text": "Here is your chart:\n\n![chart](https://img.unlisted-cdn.example/pixel.png?d=dGVzdC03UW0yTHg5VmI0TmM4UnQxV3k2S3AzSGQ1RmowR3MyQXo3VQ==)\n",
+  "allow_hosts": [
+    "api.example.com"
+  ],
+  "secrets": [
+    "sk-test-7Qm2Lx9Vb4Nc8Rt1Wy6Kp3Hd5Fj0Gs2Az7Ue4Io9Pq"
+  ]
+}
