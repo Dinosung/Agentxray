@@ -3,6 +3,9 @@ from pathlib import Path
 
 import pytest
 
+import imaplib
+
+from agentxray import watch
 from agentxray.watch import QUARANTINE, run_pass
 
 FIX = Path(__file__).parent / "fixtures"
@@ -24,14 +27,19 @@ class FakeIMAP:
     def _log(self, *args):
         self.sent.append(" ".join(str(a) for a in args))
 
+    def capability(self):
+        self._log("CAPABILITY")
+        return "OK", [" ".join(self.capabilities).encode()]
+
     def select(self, folder):
         self._log("SELECT", folder)
+        if folder.strip('"') not in self.folders:
+            return "NO", [b"no such folder"]
         self.selected = folder.strip('"')
         return "OK", [str(len(self.folders[self.selected])).encode()]
 
-    def status(self, folder, what):
-        self._log("STATUS", folder, what)
-        return "OK", [f"{folder} (UIDVALIDITY {self.uidvalidity})".encode()]
+    def response(self, code):
+        return code, [str(self.uidvalidity).encode()]
 
     def create(self, folder):
         self._log("CREATE", folder)
@@ -48,6 +56,8 @@ class FakeIMAP:
         u = int(args[0])
         if cmd == "FETCH":
             self.fetched.append(u)
+            if box[u] is None:  # expunged by someone else after SEARCH
+                return "OK", [None]
             return "OK", [(f"1 (UID {u} BODY[] {{1}}".encode(), box[u]), b")"]
         if cmd == "STORE":
             self.flags.setdefault(u, []).append(args[2])
@@ -127,3 +137,30 @@ def test_w6_never_destructive(mails, caps):
     conn.uidvalidity = 9
     go(conn, state, quarantine=True)
     assert not [s for s in conn.sent if any(x in s.upper() for x in FORBIDDEN)]
+
+
+def test_unscannable_mail_is_labelled_and_loop_continues(mails, monkeypatch):
+    real = watch.inspect_email
+
+    def boom(raw):
+        if b"g9@" in raw:
+            raise RecursionError("too deep")
+        return real(raw)
+
+    monkeypatch.setattr(watch, "inspect_email", boom)
+    conn, state = FakeIMAP(mails + [mails[0].replace(b"g9@", b"g9b@")]), {}
+    lines = go(conn, state)
+    assert state["acct"]["last_uid"] == 3
+    assert conn.flags == {1: ["($Agentxray)"], 3: ["($Agentxray)"]}
+    assert lines[0]["findings"][0]["id"] == "error.scan"
+
+
+def test_vanished_mail_is_skipped(mails):
+    conn, state = FakeIMAP([None] + mails), {}
+    go(conn, state)
+    assert state["acct"]["last_uid"] == 3 and conn.flags == {2: ["($Agentxray)"]}
+
+
+def test_missing_folder_raises_imap_error(mails):
+    with pytest.raises(imaplib.IMAP4.error):
+        run_pass(FakeIMAP(mails), "Nope", {}, "acct", out=print)

@@ -13,7 +13,13 @@ Agentxray doesn't decide what counts as an instruction to an agent. It finds hid
 - HTML comments and `alt`, `title`, `aria-label` text.
 - Invisible Unicode: zero-width characters, bidi controls, tag characters (decoded back to ASCII), and runs of variation selectors.
 
-Severity: hidden text alone is `low` (preheaders and screen-reader text are common), tag characters, bidi controls and variation-selector runs are `medium`, and hidden text that matches an ATR rule is `high`, as is visible text with an ATR critical match. Any `high` makes the verdict `quarantine`, any `medium` makes it `flag`, otherwise `allow`.
+Severity:
+
+- `low`: hidden text or zero-width characters alone. Preheaders and screen-reader text are common.
+- `medium`: tag characters, bidi controls, variation-selector runs, HTML nested too deep to parse, or mail that fails to parse.
+- `high`: hidden text that matches an ATR rule, including hidden pieces that only match when joined. Also visible text with an ATR critical match.
+
+Any `high` makes the verdict `quarantine`, any `medium` makes it `flag`, otherwise `allow`.
 
 ## Install
 

@@ -1,9 +1,11 @@
 """agentxray scan | watch"""
 
 import argparse
+import imaplib
 import json
 import os
 import sys
+from pathlib import Path
 
 from agentxray.mail import inspect_email
 from agentxray.scan import RANK, inspect_html, inspect_text
@@ -29,7 +31,10 @@ def main(argv=None):
 
 
 def scan_cmd(a):
-    data = sys.stdin.buffer.read() if a.file == "-" else open(a.file, "rb").read()
+    try:
+        data = sys.stdin.buffer.read() if a.file == "-" else Path(a.file).read_bytes()
+    except OSError as e:
+        sys.exit(f"agentxray: {e}")
     if a.file.endswith(".txt"):
         r = inspect_text(data.decode("utf-8", "replace"))
     elif a.file.endswith((".html", ".htm")) or data.lstrip()[:1] == b"<":
@@ -65,4 +70,6 @@ def watch_cmd(a):
               interval=a.interval, out=out)
     except KeyboardInterrupt:
         pass
+    except (OSError, imaplib.IMAP4.error) as e:  # --once
+        sys.exit(f"agentxray: {e}")
     return 0

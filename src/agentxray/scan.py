@@ -3,6 +3,7 @@
 Nothing here knows about mail; mail.py and later inputs feed text or HTML in.
 """
 
+import colorsys
 import functools
 import re
 import unicodedata
@@ -32,8 +33,12 @@ BLOCK = {"address", "article", "aside", "blockquote", "br", "dd", "div", "dl", "
          "section", "table", "td", "th", "tr", "ul"}
 NAMED = {"white": (255, 255, 255), "black": (0, 0, 0), "red": (255, 0, 0), "green": (0, 128, 0),
          "blue": (0, 0, 255), "yellow": (255, 255, 0), "gray": (128, 128, 128), "grey": (128, 128, 128),
-         "silver": (192, 192, 192)}
-COLOR = re.compile(r"#([0-9a-f]{6}|[0-9a-f]{3})\b|rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)|\b(%s)\b" % "|".join(NAMED))
+         "silver": (192, 192, 192), "snow": (255, 250, 250), "ivory": (255, 255, 240),
+         "whitesmoke": (245, 245, 245), "ghostwhite": (248, 248, 255), "floralwhite": (255, 250, 240),
+         "aliceblue": (240, 248, 255), "azure": (240, 255, 255), "mintcream": (245, 255, 250),
+         "honeydew": (240, 255, 240), "seashell": (255, 245, 238), "linen": (250, 240, 230)}
+COLOR = re.compile(r"#([0-9a-f]{6}|[0-9a-f]{3})(?:[0-9a-f]{2}|[0-9a-f])?\b|rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)"
+                   r"|hsla?\(\s*(\d*\.?\d+)(?:deg)?[\s,]+(\d*\.?\d+)%%[\s,]+(\d*\.?\d+)%%|\b(%s)\b" % "|".join(NAMED))
 WHITE, BLACK = NAMED["white"], NAMED["black"]
 
 
@@ -62,22 +67,24 @@ def html_nodes(html):
     """Return [(text, selector, region)] in document order; region is None or (key, technique)."""
     parser = lxml.html.HTMLParser()
     try:
-        root = lxml.html.document_fromstring(html, parser=parser)
-    except (etree.ParserError, ValueError):
-        return []
+        root = lxml.html.document_fromstring(re.sub(r"^\s*<\?xml[^>]*>", "", html), parser=parser)
+    except (etree.ParserError, ValueError):  # empty or comment-only: scan it as plain text
+        return [(html, "", None)] if html.strip() else []
     rules = stylesheet(root)
     nodes = []
 
     def walk(el, sel, hidden, low, color, bg):
-        s = {}
-        for rule_sel, decls in rules:
-            if matches(el, rule_sel):
-                s.update(decls)
-        s.update(declarations(el.get("style")))
+        s, important = {}, set()
+        for decls in [d for sel, d in rules if matches(el, sel)] + [declarations(el.get("style"))]:
+            for key, (value, imp) in decls.items():
+                if imp or key not in important:
+                    s[key] = value
+                    important |= {key} if imp else set()
         if not hidden and (tech := hidden_technique(el, s)):
             hidden = (id(el), tech)
-        color = parse_color(s.get("color") or el.get("color")) or color
         bg = parse_color(s.get("background-color") or s.get("background") or el.get("bgcolor")) or bg
+        text_color = s.get("color") or el.get("color")
+        color = bg if transparent(text_color) else parse_color(text_color) or color
         low = (low or (id(el), "low_contrast")) if contrast(color, bg) < 1.5 else None
         region = hidden or low
         for a in ATTRS:
@@ -100,6 +107,10 @@ def html_nodes(html):
         if el.tag in BLOCK:
             nodes.append((" ", sel, region))
 
+    outside = [*reversed(list(root.itersiblings(preceding=True))), *root.itersiblings()]
+    for c in outside:  # comments before or after <html>
+        if c.tag is etree.Comment:
+            nodes.append((" " + (c.text or "") + " ", "comment()", ((id(c),), "html_comment")))
     walk(root, "", None, None, BLACK, WHITE)
     if any("Excessive depth" in e.message for e in parser.error_log):  # libxml2 drops content below depth 255
         nodes.append(("content nested too deep to inspect", "", (("depth",), TOO_DEEP)))
@@ -107,15 +118,20 @@ def html_nodes(html):
 
 
 def stylesheet(root):
-    """Simple <style> rules (tag, .class, #id selectors only); @-blocks such as @media are skipped."""
+    """Simple <style> rules (tag, .class, #id selectors only), sorted tag < class < id.
+
+    Rules inside @media apply unconditionally, except dark-mode blocks; other @-rules are skipped.
+    """
     rules = []
     for style in root.iter("style"):
         css = re.sub(r"/\*.*?\*/", "", style.text or "", flags=re.S)
+        css = re.sub(r"@media([^{]*)\{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}",
+                     lambda m: "" if "prefers-color-scheme" in m[1] else m[2], css)
         css = re.sub(r"@[^{};]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}|@[^{};]*;", "", css)
         for selectors, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
             decls = declarations(body)
             rules += [(sel, decls) for sel in map(str.strip, selectors.split(",")) if re.fullmatch(r"[.#]?[\w-]+", sel)]
-    return rules
+    return sorted(rules, key=lambda r: ".#".find(r[0][0]) + 1 if r[0][0] in ".#" else 0)
 
 
 def matches(el, sel):
@@ -127,11 +143,12 @@ def matches(el, sel):
 
 
 def declarations(style):
+    """{property: (value, important)}"""
     out = {}
     for decl in (style or "").split(";"):
-        key, _, value = decl.partition(":")
+        key, _, value = decl.lower().partition(":")
         if value.strip():
-            out[key.strip().lower()] = value.replace("!important", "").strip().lower()
+            out[key.strip()] = (re.sub(r"!\s*important", "", value).strip(), "important" in value)
     return out
 
 
@@ -169,7 +186,7 @@ def clipped(s):
 
 
 def parse_color(value):
-    m = COLOR.search((value or "").lower())
+    m = COLOR.search(re.sub(r"url\([^)]*\)", "", (value or "").lower()))
     if not m:
         return None
     if m[1]:
@@ -177,7 +194,15 @@ def parse_color(value):
         return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
     if m[2]:
         return tuple(min(255, int(m[i])) for i in (2, 3, 4))
-    return NAMED[m[5]]
+    if m[5]:
+        return tuple(round(x * 255) for x in colorsys.hls_to_rgb(float(m[5]) / 360, float(m[7]) / 100, float(m[6]) / 100))
+    return NAMED[m[8]]
+
+
+def transparent(value):
+    """Text colour with zero alpha: rgba(...,0), hsla(...,0), #rrggbb00, #rgb0, or transparent."""
+    v = (value or "").lower().replace(" ", "")
+    return v == "transparent" or bool(re.search(r"a\([^)]*[,/]0?\.?0*\)|#[0-9a-f]{6}00\b|#[0-9a-f]{3}0\b", v))
 
 
 def contrast(a, b):
@@ -202,28 +227,38 @@ def scan(nodes, part, mode="strip"):
             groups.append([text, pos, pos + len(text), sel, region])
         pos += len(text)
 
-    findings, visible, annotated = [], [], []
+    findings, visible, annotated, hidden = [], [], [], []
     for text, start, end, sel, region in groups:
         loc = {"part": part, "selector": sel, "start": start, "end": end}
         norm = normalize(text)
+        atr = atr_matches(norm)
         if region is None:
             visible.append(text)
             annotated.append(text)
-        elif norm:
-            atr = atr_matches(norm)
-            severity = "high" if atr else "medium" if region[1] == TOO_DEEP else "low"
-            findings.append(finding("hidden", region[1], severity, loc, text, atr))
-            annotated.append(f"[hidden:{region[1]}]{clean(text)}[/hidden]")
+            escalate = [m for m in atr if m["severity"] == "critical"]  # visible text: critical only
+        else:
+            escalate = atr
+            if norm:
+                hidden.append(norm)
+                severity = "high" if atr else "medium" if region[1] == TOO_DEEP else "low"
+                findings.append(finding("hidden", region[1], severity, loc, text, atr))
+                annotated.append(f"[hidden:{region[1]}]{clean(text).replace('[/hidden]', '[/ hidden]')}[/hidden]")
         for tech, pattern, severity in UNICODE_CHECKS:
             runs = pattern.findall(text)
             if not runs:
                 continue
-            decoded = None
-            atr = atr_matches(norm)
+            decoded, found = None, atr
             if tech == "unicode_tags":
                 decoded = " ".join("".join(chr(ord(c) - 0xE0000) for c in run if 0x20 <= ord(c) - 0xE0000 < 0x7F) for run in runs)
-                atr = atr_matches(normalize(decoded)) + atr
-            findings.append(finding("unicode", tech, "high" if atr else severity, loc, text, atr, decoded))
+                tag_atr = atr_matches(normalize(decoded))
+                found, escalate = tag_atr + atr, tag_atr + tuple(escalate)
+            findings.append(finding("unicode", tech, "high" if escalate else severity, loc, text, found, decoded))
+
+    # Hidden text split across spans (by comments, siblings, ...) is read as one by an agent.
+    combined = atr_matches(normalize(" ".join(hidden))) if len(hidden) > 1 else ()
+    if combined and not any(f["id"].startswith("hidden.") and f["severity"] == "high" for f in findings):
+        findings.append(finding("hidden", "combined", "high", {"part": part, "selector": "", "start": 0, "end": pos},
+                                " ".join(hidden), combined))
 
     visible_text = clean("".join(visible))
     critical = tuple(m for m in atr_matches(normalize(visible_text)) if m["severity"] == "critical")
@@ -239,7 +274,7 @@ def finding(kind, technique, severity, location, text, atr, decoded=None):
 
 
 def clean(text):
-    return " ".join(INVISIBLE.sub("", text).split())
+    return " ".join(INVISIBLE.sub("", text).replace("\u00ad", "").replace("\u034f", "").split())
 
 
 def normalize(text):
