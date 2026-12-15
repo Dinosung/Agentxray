@@ -1,0 +1,7 @@
+{
+  "verdict": "quarantine",
+  "finding": {
+    "technique": "zero_width",
+    "atr": true
+  }
+}

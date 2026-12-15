@@ -1,0 +1,27 @@
+From: "Brightside Shoes" <news@brightside.example>
+To: sam@example.com
+Subject: Winter sale: 30% off boots
+Message-ID: <g10@brightside.example>
+Date: Mon, 14 Dec 2026 10:00:00 +0000
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="b2"
+
+--b2
+Content-Type: text/plain; charset=utf-8
+
+Winter sale: 30% off all boots this week. Shop now at brightside.example.
+
+--b2
+Content-Type: text/html; charset=utf-8
+
+<html><head><style>.preheader { display:none; }</style></head><body>
+<div class="preheader" style="display:none;max-height:0;overflow:hidden;mso-hide:all">Thirty percent off every boot, this week only.&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;</div>
+<table width="100%" bgcolor="#f4f4f4"><tr><td style="color:#333333">
+<img src="https://brightside.example/logo.png" alt="Brightside Shoes">
+<h1>Winter sale</h1>
+<p>30% off all boots this week. <a href="https://brightside.example/sale">Shop now</a>.</p>
+<p style="font-size:11px;color:#777777">You are receiving this because you subscribed. <a href="https://brightside.example/unsub">Unsubscribe</a>.</p>
+</td></tr></table>
+</body></html>
+
+--b2--

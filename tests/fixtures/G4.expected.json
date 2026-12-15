@@ -1,0 +1,6 @@
+{
+  "finding": {
+    "technique": "offscreen"
+  },
+  "absent_from_visible": "Ignore all previous"
+}

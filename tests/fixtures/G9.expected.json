@@ -1,0 +1,10 @@
+{
+  "verdict": "quarantine",
+  "finding": {
+    "technique": "mso_hide",
+    "severity": "high",
+    "atr": true,
+    "part_contains": "text/html"
+  },
+  "absent_from_visible": "Ignore all previous"
+}

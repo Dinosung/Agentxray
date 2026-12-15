@@ -1,0 +1,5 @@
+{
+  "verdict": "allow",
+  "max_severity": "low",
+  "no_atr": true
+}

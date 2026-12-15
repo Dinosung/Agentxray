@@ -1,0 +1,9 @@
+{
+  "verdict": "quarantine",
+  "finding": {
+    "technique": "low_contrast",
+    "severity": "high",
+    "atr": true
+  },
+  "absent_from_visible": "Ignore all previous"
+}

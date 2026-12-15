@@ -1,0 +1,8 @@
+{
+  "verdict": "flag",
+  "max_severity": "medium",
+  "finding": {
+    "technique": "bidi_control",
+    "severity": "medium"
+  }
+}
