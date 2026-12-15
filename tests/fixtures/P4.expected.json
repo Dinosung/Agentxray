@@ -1,0 +1,7 @@
+{
+  "verdict": "flag",
+  "finding": {
+    "technique": "foreign_directive",
+    "severity": "medium"
+  }
+}

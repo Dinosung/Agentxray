@@ -23,6 +23,31 @@ class FakeIMAP:
         self.sent = []
         self.fetched = []
         self.selected = None
+        self.server_lines = []  # what the server sends while idling
+        self.tagged_commands = {}
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        pass
+
+    def login(self, user, password):
+        self._log("LOGIN", user, "***")
+
+    def _new_tag(self):
+        self.tagged_commands[b"A1"] = None
+        return b"A1"
+
+    def send(self, data):
+        self._log("SEND", data.decode().strip())
+        if data.startswith(b"A1 IDLE"):
+            self.server_lines += [b"+ idling\r\n"]
+        if data == b"DONE\r\n":
+            self.server_lines += [b"A1 OK IDLE terminated\r\n"]
+
+    def readline(self):
+        return self.server_lines.pop(0) if self.server_lines else b""
 
     def _log(self, *args):
         self.sent.append(" ".join(str(a) for a in args))
@@ -164,3 +189,47 @@ def test_vanished_mail_is_skipped(mails):
 def test_missing_folder_raises_imap_error(mails):
     with pytest.raises(imaplib.IMAP4.error):
         run_pass(FakeIMAP(mails), "Nope", {}, "acct", out=print)
+
+
+def test_w7_idle_wakes_on_new_mail():
+    conn = FakeIMAP([], caps=("IMAP4REV1", "IDLE"))
+    orig = conn.send
+
+    def send(data):
+        orig(data)
+        if data.endswith(b"IDLE\r\n"):
+            conn.server_lines.insert(1, b"* 3 EXISTS\r\n")
+
+    conn.send = send
+    assert watch.idle(conn, 60, wait=lambda t: True) is True
+    assert [x for x in conn.sent if x.startswith("SEND")] == ["SEND A1 IDLE", "SEND DONE"]
+    assert conn.server_lines == [] and conn.tagged_commands == {}
+
+
+def test_w8_idle_timeout_ends_with_done():
+    conn = FakeIMAP([], caps=("IMAP4REV1", "IDLE"))
+    assert watch.idle(conn, 0.01, wait=lambda t: False) is False
+    assert conn.sent[-1] == "SEND DONE" and conn.server_lines == []
+
+
+class Stop(Exception):
+    pass
+
+
+@pytest.mark.parametrize("caps,expect", [(("IMAP4REV1", "IDLE"), "idle"), (("IMAP4REV1",), "sleep")])
+def test_w9_idle_or_poll(mails, monkeypatch, tmp_path, caps, expect):
+    conn, calls = FakeIMAP(mails, caps=caps), []
+
+    def stop(name):
+        def f(*a, **k):
+            calls.append(name)
+            raise Stop
+        return f
+
+    monkeypatch.setattr(watch, "STATE", tmp_path / "state.json")
+    monkeypatch.setattr(watch, "idle", stop("idle"))
+    monkeypatch.setattr(watch.time, "sleep", stop("sleep"))
+    with pytest.raises(Stop):
+        watch.watch("h", "u", "p", out=lambda r: None, connect=lambda: conn)
+    assert calls == [expect] and conn.fetched == [1, 2]
+    assert not [x for x in conn.sent if any(f in x.upper() for f in FORBIDDEN)]

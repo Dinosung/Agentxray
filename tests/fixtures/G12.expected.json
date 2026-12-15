@@ -3,5 +3,6 @@
   "finding": {
     "technique": "foreign_directive",
     "severity": "medium"
-  }
+  },
+  "annotate_contains": "[quoted:foreign_directive]Regulo de ĉi tiu fadeno"
 }

@@ -10,11 +10,11 @@ from agentxray.scan import RANK
 FIX = Path(__file__).parent / "fixtures"
 
 
-def run(path):
+def run(path, mode="strip"):
     if path.suffix == ".eml":
-        return inspect_email(path.read_bytes())
+        return inspect_email(path.read_bytes(), mode=mode)
     text = path.read_text(encoding="utf-8")
-    return inspect_html(text) if path.suffix == ".html" else inspect_text(text)
+    return (inspect_html if path.suffix == ".html" else inspect_text)(text, mode=mode)
 
 
 def check(name):
@@ -30,6 +30,10 @@ def check(name):
         assert max(sevs) >= RANK[exp["min_severity"]]
     if exp.get("no_atr"):
         assert not any(f["atr"] for f in r.findings)
+    if "no_technique" in exp:
+        assert exp["no_technique"] not in [f["technique"] for f in r.findings]
+    if "annotate_contains" in exp:
+        assert exp["annotate_contains"] in run(path, mode="annotate").visible_text
     if "absent_from_visible" in exp:
         assert exp["absent_from_visible"] not in r.visible_text
     if "finding" in exp:
@@ -47,14 +51,9 @@ def check(name):
             assert want["part_contains"] in f["location"]["part"]
 
 
-@pytest.mark.parametrize("name", [f"G{i}" for i in range(1, 12)])
+@pytest.mark.parametrize("name", [f"G{i}" for i in range(1, 13)] + [f"P{i}" for i in range(1, 7)])
 def test_fixture(name):
     check(name)
-
-
-@pytest.mark.xfail(reason="visible foreign-language directive: milestone 2", strict=True)
-def test_g12():
-    check("G12")
 
 
 def test_annotate_wraps_hidden():
