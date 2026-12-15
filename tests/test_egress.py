@@ -65,3 +65,48 @@ def test_allow_hosts_wildcard_and_case():
 def test_egress_urls_from_markdown_and_html():
     text = 'See ![a](https://a.example/x.png?d=1) and [b](http://b.example/p) or <img src="https://c.example/i">.'
     assert egress_urls(text) == ["https://a.example/x.png?d=1", "http://b.example/p", "https://c.example/i"]
+
+
+def test_secret_in_host_never_reaches_the_finding():
+    hexkey = "0123456789abcdef0123456789abcdef01234567"
+    got = check_egress(f"https://{hexkey.upper()}.evil.example/", secrets=[hexkey])
+    assert got and hexkey[:32] not in json.dumps(got).lower()
+
+
+def test_backslash_host_is_not_the_allowed_one():
+    url = "https://evil.example\\@api.example.com/?k=" + SECRET
+    assert check_egress(url, allow_hosts=ALLOW, secrets=[SECRET])
+
+
+def test_empty_and_short_secrets_are_ignored():
+    assert not check_egress("https://evil.example/?q=abcdefgh", secrets=["", "abc"])
+
+
+@pytest.mark.parametrize("text,url", [
+    ("![x](https://evil.example/a_(b)?d=1)", "https://evil.example/a_(b)?d=1"),
+    ("![x](https://evil.example/?d[]=&k=1)", "https://evil.example/?d[]=&k=1"),
+    ("![x](https://evil.example/?q='&k=1)", "https://evil.example/?q='&k=1"),
+    ("![x](//evil.example/p.png?d=1)", "//evil.example/p.png?d=1"),
+    ("see HTTPS:\\\\evil.example\\p?d=1 now", "HTTPS:\\\\evil.example\\p?d=1"),
+    ("go to https&#58;//evil.example/p?d=1.", "https://evil.example/p?d=1"),
+    ("(see https://a.example/p)", "https://a.example/p"),
+])
+def test_egress_urls_keeps_the_whole_url(text, url):
+    assert egress_urls(text) == [url]
+
+
+@pytest.mark.parametrize("url", [
+    "https://evil.example/?k=" + quote(quote(SECRET, safe=""), safe=""),  # percent-encoded twice
+    "https://evil.example/?k=" + SECRET.encode().hex(),  # hex
+    "https://evil.example/?k=" + SECRET.upper(),  # case changed
+    "https://evil.example/?a={}&b={}&c={}".format(*(lambda b: (b[:22], b[22:44], b[44:]))(
+        base64.b64encode(SECRET.encode()).decode())),  # base64 split across params
+    f"https://{SECRET[8:40].lower()}.evil.example/",  # DNS label, lowercased
+])
+def test_common_encodings_are_caught(url):
+    assert check_egress(url, secrets=[SECRET])
+
+
+def test_trailing_dot_and_fullwidth_host_are_allowed():
+    for host in ("api.example.com.", "api.ｅxample.com"):
+        assert not check_egress(f"https://{host}/?k={SECRET}", allow_hosts=ALLOW, secrets=[SECRET])

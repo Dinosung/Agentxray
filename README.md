@@ -70,10 +70,10 @@ An injection that gets through usually wants to send something out: chat history
 ```python
 from agentxray import check_egress, egress_urls, make_canary
 
-canary = make_canary()                     # plant it in the agent's memory or system prompt
+canary = make_canary()                     # plant it in the agent's memory and system prompt
 ...
 findings = check_egress(url, body, allow_hosts=["api.example.com", "*.mycompany.com"],
-                        secrets=[OPENAI_KEY, user_memory_text])
+                        secrets=[OPENAI_KEY, SESSION_TOKEN])
 if findings:
     ...                                    # don't send it; tell the user
 
@@ -82,10 +82,13 @@ for url in egress_urls(model_output):      # markdown images load on render, so 
         ...                                # drop the link or image
 ```
 
-- **Canary (critical):** a token from `make_canary()` anywhere in the URL or body, on any host. If it leaves, the agent was talked into sending its memory. Canaries carry their own checksum, so there's no list to keep.
-- **Secret overlap (high):** any 32-character run of one of `secrets` going to a host not in `allow_hosts`. A secret shorter than 32 characters must appear whole. `allow_hosts` entries match exactly, and `*.example.com` covers its subdomains.
+- **Canary (critical):** a token from `make_canary()` anywhere in the URL or body, on any host. If it leaves, the agent was talked into sending its memory. Canaries carry their own checksum, so there's no list to keep. Use canaries to protect memory and chat history.
+- **Secret overlap (high):** any 32-character run of one of `secrets` going to a host not in `allow_hosts`. A secret of 8 to 31 characters must appear whole; shorter ones are ignored. Pass distinctive strings such as keys and tokens. Ordinary prose makes a poor secret, because any 32 characters it shares with a public quote will fire.
+- **`allow_hosts`** entries match exactly, and `*.example.com` covers its subdomains but not `example.com` itself. Any port is allowed.
 
-Both checks also look at the text URL-decoded once, and at every base64-looking run decoded once, so `?d=<base64 of the key>` is caught. Findings use the same shape as the scan's. They name which secret leaked (`secret #0`) and never contain the secret itself, so they're safe to log.
+Both checks also look at the text percent-decoded (up to three times), at a URL's query values joined together, and at every base64 or hex run decoded once. Comparisons ignore case. So `?d=<base64 of the key>`, a key split across parameters, and a key in a lowercased DNS label are all caught. Reversed text and other encodings (base32, base64 inside base64) aren't. Findings use the same shape as the scan's and name which secret leaked (`secret #0`). They never contain the secret: when the host itself carries it, the host is redacted. So findings are safe to log.
+
+`egress_urls` finds absolute `http(s)://` and scheme-relative `//` URLs, including inside HTML attributes and entities. When unsure, it takes too much rather than too little.
 
 ## Watch a mailbox
 
