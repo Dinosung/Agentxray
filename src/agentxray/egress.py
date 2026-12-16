@@ -37,7 +37,10 @@ def check_egress(url: str = "", body: "str | bytes" = "", *, allow_hosts=(), sec
     appear whole. Reports the first secret that matches.
     """
     url = url.replace("\\", "/")  # browsers read a backslash as a slash; urlsplit doesn't
-    host = unicodedata.normalize("NFKC", urlsplit(url).hostname or "").rstrip(".").lower()
+    try:
+        host = unicodedata.normalize("NFKC", urlsplit(url).hostname or "").rstrip(".").lower()
+    except ValueError:  # malformed (e.g. "https://[x"): no host, but the text is still checked
+        host = ""
     if isinstance(body, bytes):
         body = body.decode("utf-8", "replace")
     secrets = [s.casefold() for s in secrets if len(s) >= SHORTEST]
@@ -80,7 +83,7 @@ def _variants(text, query=False):
     while len(views) < 4 and (decoded := unquote_plus(views[-1])) != views[-1]:
         views.append(decoded)
     if query:
-        views.append("".join(v for _, v in parse_qsl(urlsplit(text).query)))
+        views.append("".join(v for _, v in parse_qsl(text.partition("?")[2].partition("#")[0])))
     for run in {r for v in views for r in B64_RUN.findall(v)}:
         run = run.rstrip("=").replace("-", "+").replace("_", "/")
         for skip in range(4):  # the run may start before the encoded data does

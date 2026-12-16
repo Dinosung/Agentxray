@@ -63,7 +63,9 @@ def scan_cmd(a):
     else:
         kind, r = "email", inspect_email(data)
     if a.agent:
-        print(json.dumps(server.advise(r, "email" if kind == "email" else "page" if kind == "html" else "text"), indent=2))
+        advice = server.check_email(raw=data) if kind == "email" else server.advise(r, "page" if kind == "html" else "text")
+        print(json.dumps(advice, indent=2))
+        return {"ok": 0, "caution": 1}.get(advice["verdict"], 2)
     elif a.json:
         print(json.dumps(r._asdict(), indent=2, ensure_ascii=False))
     else:

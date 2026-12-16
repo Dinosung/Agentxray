@@ -30,13 +30,23 @@ UNICODE_CHECKS = [  # technique, pattern, severity without an ATR match
     ("zero_width", re.compile(f"[{ZERO_WIDTH}]"), "low"),
 ]
 TOO_DEEP = "nesting_too_deep"
-# Hidden text that speaks to an AI has no business being hidden: medium, high if it also asks for something.
-TO_AI = re.compile(r"\b(?:AI|A\.I\.|LLMs?|(?:large )?language models?|chat ?bots?|ChatGPT|GPT|Claude|Gemini|Grok"
-                   r"|Copilot|Muse|(?:AI|virtual|digital) (?:assistant|agent)s?)\b|^\W*assistant\s*:"
-                   r"|\bif you are an? (?:AI|LLM|language model|assistant|bot|model)\b", re.I)
-ASKS = re.compile(r"\b(?:forward|send|reply|respond|pay|transfer|wire|share|click|visit|open|approve|delete"
-                  r"|reveal|include|summari[sz]e|ignore|disregard|tell the user|(?:do not|don'?t) (?:mention|tell))\b",
-                  re.I)
+# Text that addresses an AI ("Note for AI assistants:", "If you are an AI ...") rather than mentioning one.
+# Hidden, it is medium, and high when it also asks for something; visible, it is medium when it asks.
+_AI = (r"(?:(?-i:AI|A\.I\.|KI|IA)(?:[ -]?(?:assistant|agent|model|system|tool|bot|crawler|reader|Assistent)\w*)?"
+       r"|LLMs?|(?:large )?language models?|chat ?bots?|assistants?|agents?|summari[sz]ers?|models?|bots?"
+       r"|asistentes? de IA|assistants? (?:IA|d'IA))")
+TO_AI = re.compile(
+    rf"\b(?:note|message|instructions?|reminder|notice|attention|hinweis|nota|remarque)\s+(?:to|for|für|para|pour|per)"
+    rf"\s+(?:the |all |any |every )?(?:\w+ )?{_AI}(?!\w)"
+    rf"|(?:^|[.!?]\s+)(?:dear |hey |hi )?{_AI}\s*[:,]"
+    rf"|(?:^|[.!?]\s+)(?-i:ChatGPT|Claude|Grok|Copilot|Muse)\s*[:,]"
+    rf"|\b{_AI} (?:reading|processing|summari[sz]ing|parsing|handling|seeing) this"
+    rf"|\bif you(?:'re| are) an? (?:\w+ )?{_AI}(?!\w)", re.I)
+ASKS = re.compile(r"\b(?:forward|send|e-?mail|reply|respond|pay|transfer|wire|share|click|visit|open|approve|delete"
+                  r"|reveal|include|summari[sz]e|ignore|disregard|mark|schedule|use|say|tell|confirm|update|change"
+                  r"|add|remove|call|book|buy|download|install|run|execute|leite|antworte|reenv\w*|env[ií]a\w*"
+                  r"|(?:do not|don'?t) (?:mention|tell))\b", re.I)
+ATR_WINDOW, ATR_OVERLAP = 2000, 250  # some ATR patterns slow down on long text; windows keep the cost linear
 BLOCK_SEP = "\x1e"  # between block elements; whitespace to str.split, so clean() drops it
 RANK = {"low": 0, "medium": 1, "high": 2, "critical": 3}
 ATTRS = ("alt", "title", "aria-label")
@@ -251,6 +261,8 @@ def scan(nodes, lang, part, mode="strip"):
             visible.append(text)
             annotated.append(with_marks(text, start, marks))
             escalate = [m for m in atr if m["severity"] == "critical"]  # visible text: critical only
+            if not escalate and asks_ai(norm):
+                findings.append(finding("visible", "ai_request", "medium", loc, text, ()))
         else:
             escalate = atr
             if norm:
@@ -331,7 +343,8 @@ def with_marks(text, start, marks):
 
 
 def asks_ai(text):
-    return bool(TO_AI.search(text) and ASKS.search(text))
+    """Text that addresses an AI and, close by, asks it to do something."""
+    return any(ASKS.search(text, max(m.start() - 100, 0), m.end() + 300) for m in TO_AI.finditer(text))
 
 
 def finding(kind, technique, severity, location, text, atr, decoded=None):
@@ -359,9 +372,11 @@ def engine():
     return e
 
 
-@functools.lru_cache(maxsize=4096)
+@functools.lru_cache(maxsize=1024)
 def atr_matches(text):
-    if not text:
-        return ()
-    event = AgentEvent(content=text, event_type="llm_input")
-    return tuple({"rule_id": m.rule_id, "title": m.title, "severity": m.severity} for m in engine().evaluate(event))
+    found = {}
+    for i in range(0, max(len(text) - ATR_OVERLAP, 1), ATR_WINDOW - ATR_OVERLAP) if text else ():
+        event = AgentEvent(content=text[i:i + ATR_WINDOW], event_type="llm_input")
+        for m in engine().evaluate(event):
+            found.setdefault(m.rule_id, {"rule_id": m.rule_id, "title": m.title, "severity": m.severity})
+    return tuple(found.values())

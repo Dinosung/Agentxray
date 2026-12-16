@@ -58,8 +58,8 @@ class FakeIMAP:
         self._log("CAPABILITY")
         return "OK", [" ".join(self.capabilities).encode()]
 
-    def select(self, folder, readonly=False):
-        self._log("EXAMINE" if readonly else "SELECT", folder)
+    def select(self, folder):
+        self._log("SELECT", folder)
         if folder.strip('"') not in self.folders:
             return "NO", [b"no such folder"]
         self.selected = folder.strip('"')
@@ -77,7 +77,7 @@ class FakeIMAP:
         box = self.folders[self.selected]
         cmd = cmd.upper()
         if cmd == "SEARCH":
-            lo = 1 if args[-1] == "ALL" else int(args[-1].split()[1].split(":")[0])
+            lo = int(args[-1].split()[1].split(":")[0])
             hits = [u for u in box if u >= lo] or ([max(box)] if box else [])
             return "OK", [" ".join(map(str, hits)).encode()]
         u = int(args[0])
