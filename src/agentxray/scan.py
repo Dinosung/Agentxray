@@ -88,6 +88,7 @@ def result(visible_text, findings):
 
 def html_nodes(html):
     """Return ([(text, selector, region)] in document order, <html lang>); region is None or (key, technique)."""
+    html = html.encode("utf-8", "replace").decode("utf-8")  # a lone surrogate silently ends lxml's parse
     parser = lxml.html.HTMLParser()
     try:
         root = lxml.html.document_fromstring(re.sub(r"^\s*<\?xml[^>]*>", "", html), parser=parser)

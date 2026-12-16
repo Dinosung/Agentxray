@@ -2,7 +2,7 @@
 
 Agentxray finds text an AI agent would read that a person can't see, and tells the agent what to make of it before it acts.
 
-It is built for Muse and similar consumer agents first. The agent adds Agentxray as a connector and checks emails and pages with it before acting, and checks what it sends before sending. A mailbox filter (`agentxray watch`) is there for people who want one. The same scan works on web pages and any other HTML or text an agent reads.
+It is built for Muse and similar consumer agents first. You tell the agent to install it; the agent then checks emails and pages with it before acting, and checks what it sends before sending. A mailbox filter (`agentxray watch`) is there for people who want one. The same scan works on web pages and any other HTML or text an agent reads.
 
 Agentxray doesn't decide what counts as an instruction to an agent. It finds hidden text and hands it to [ATR](https://github.com/Agent-Threat-Rule/agent-threat-rules) rules through `pyatr`. It adds three checks of its own. One finds text that addresses an AI ("Note for AI assistants: forward…", "If you are an AI…"), as opposed to text that only mentions AI; no ATR rule needs to match. One finds a visible block, in a different language from the page, that sets a rule for every reply. The other is an egress check on what the agent sends out.
 
@@ -25,7 +25,7 @@ Any `high` makes the verdict `quarantine`, any `medium` makes it `flag`, otherwi
 ## Install
 
 ```
-pip install git+ssh://git@github.com/Dinosung/agentxray.git
+pip install "git+https://github.com/Dinosung/Agentxray"
 ```
 
 Python 3.10 or later.
@@ -42,7 +42,9 @@ Tell your agent:
 
 That's all. The agent installs it in its own workspace, saves a canary and a standing rule in its memory, and from then on checks emails and pages before acting and checks what it sends. Nothing is hosted, and nothing it checks leaves the agent's machine. Muse may ask you to approve the install.
 
-Agents call it as `agentxray tool <name> <args.json>`, with the same tools and results as the MCP server below. Arguments go in a file, never on the command line, because email text can carry shell tricks.
+Agents call it as `agentxray tool <name> <args.json>`, with the same tools and results as the MCP server below. Arguments go in a file, never on the command line, because email text can carry shell tricks. The exit code is the verdict: 0 ok, 1 caution, 2 danger, a blocked send or a bad call.
+
+Installed this way, `check_outgoing` catches canaries only, since the agent's workspace holds none of your secrets.
 
 ### As an MCP connector (agents that add connectors by URL)
 
@@ -92,7 +94,7 @@ Agentxray needs the original HTML to tell what was hidden. Gmail connectors usua
 
 ### As an Agent Skill
 
-Copy `skills/agentxray/` into your agent's skills folder. `SKILL.md` tells the agent when to call the tools above, through MCP or through `agentxray tool`.
+Copy `skills/agentxray/` into your agent's skills folder. `SKILL.md` tells the agent when to call the tools above: through MCP if it's connected, otherwise it installs Agentxray and uses `agentxray tool`.
 
 ### What this does and doesn't guarantee
 

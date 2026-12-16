@@ -1,4 +1,4 @@
-"""agentxray scan | watch | audit | mcp | serve | egress"""
+"""agentxray scan | watch | audit | mcp | serve | tool | egress"""
 
 import argparse
 import imaplib
@@ -146,14 +146,14 @@ def egress_cmd(a):
 def tool_cmd(a):
     """Same result as the MCP tool, as JSON. Exit 0 for ok, 1 for caution, 2 for danger, a leak or an error."""
     try:
-        text = "{}" if a.args is None else sys.stdin.read() if a.args == "-" else Path(a.args).read_text("utf-8")
-        args = json.loads(text)
-    except (OSError, ValueError) as e:
-        sys.exit(f"agentxray: can't read the arguments: {e}")
-    try:
+        data = b"{}" if a.args is None else sys.stdin.buffer.read() if a.args == "-" else Path(a.args).read_bytes()
+        args = json.loads(data.decode("utf-8-sig", "replace")) or {}  # null means no arguments
         out = server.call(a.name, args, os.environ)
     except server.ArgumentError as e:
         out = {"error": str(e)}
+    except (OSError, ValueError, RecursionError) as e:
+        print(f"agentxray: can't read the arguments: {type(e).__name__}", file=sys.stderr)
+        return 2
     finally:
         server.atr_matches.cache_clear()
     print(json.dumps(out, indent=2))
