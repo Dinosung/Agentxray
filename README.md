@@ -93,21 +93,25 @@ Both checks also look at the text percent-decoded (up to three times), at a URL'
 ## Audit an agent app on a Mac
 
 ```
-agentxray audit mac "/Applications/Example Agent.app" [--json]
+agentxray audit mac "/Applications/Example Agent.app" [--root DIR] [--home PATH] [--json]
 ```
 
 A read-only check of what an installed agent app can do, and what other programs could change about it:
 
 | Check | Finding |
 | --- | --- |
-| Permissions (TCC) | Grants the app holds for Screen Recording, Accessibility, Full Disk Access, Input Monitoring, Microphone, Camera and Apple Events (medium). |
+| Permissions (TCC) | Grants the app holds, for its bundle id or for binaries inside it: Screen Recording, Accessibility, sending keyboard and mouse events, Full Disk Access, Input Monitoring, Microphone, Camera, Apple Events (medium). |
 | Settings | If the app isn't sandboxed, any program running as you can rewrite its preferences and Application Support folder without admin rights. Every preference key is listed, with names like `debug`, `url`, `server` or `disable` first (medium). |
-| Code signing | `com.apple.security.cs.disable-library-validation` or `allow-dyld-environment-variables` (high), or no hardened runtime (medium): each lets another program load code into the app. |
-| Launch agents | Plists in `~/Library/LaunchAgents` that start the app (low). |
+| Code signing | Unsigned (high), `com.apple.security.cs.disable-library-validation` or `allow-dyld-environment-variables` (high), or no hardened runtime (medium): each lets another program load code into the app. |
+| Launch agents | Plists in `~/Library/LaunchAgents` that start the app, by path, by `open -a`/`open -b`, or by a label under its bundle id (low). |
 
-macOS protects the permission databases. Give the terminal you run it from Full Disk Access (System Settings > Privacy & Security > Full Disk Access). Without it, the audit says it couldn't read them, and doesn't report "no grants".
+macOS protects the permission databases. Give the terminal you run it from Full Disk Access (System Settings > Privacy & Security > Full Disk Access). Without it you get `tcc_unreadable`, which says so, rather than "no grants". If a database opens but isn't laid out as expected, you get `tcc_unrecognized`, meaning agentxray needs updating for that macOS version. If `codesign` can't run, you get `codesign_not_checked`.
 
-`--root DIR` audits a copy of a Mac's files mounted at `DIR`, with the user's home at `DIR/home` unless `--home` says otherwise. The tests use this on Linux. Apple changes the permission database's layout between macOS versions. All knowledge of that layout is in `tcc_grants()` in `mac.py`, written for macOS 14 and 15; check it on a real Mac after each major release.
+Limits: code signing is checked for the main executable and this Mac's CPU slice only, not helpers or XPC services. Settings cover `~/Library/Preferences/<bundle id>.plist` and Application Support; they don't cover ByHost or group-container preferences. Launch items registered from inside the app (`SMAppService`) aren't listed.
+
+`--root DIR` audits a copy of a Mac's files mounted at `DIR`. The app path and `--home` are paths on that Mac, and home defaults to `DIR/home`. Under `--root`, the permission databases are opened as unchangeable, so nothing is written into the copy. The tests use this on Linux.
+
+**Not yet run on a real Mac.** The permission-database layout, the service names and the `codesign` output come from Apple's documentation and known layouts for macOS 14 and 15. Apple changes the layout between versions. All of that knowledge is in `tcc_grants()` and `TCC_SERVICES` in `mac.py`, so check those on a real Mac before relying on the results.
 
 ## Watch a mailbox
 

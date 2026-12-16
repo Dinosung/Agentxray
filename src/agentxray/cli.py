@@ -5,6 +5,7 @@ import imaplib
 import json
 import os
 import sys
+from xml.parsers.expat import ExpatError
 from pathlib import Path
 
 from agentxray.mac import audit
@@ -86,8 +87,8 @@ def watch_cmd(a):
 def audit_cmd(a):
     try:
         findings = audit(a.app, root=a.root, home=a.home)
-    except FileNotFoundError as e:
-        sys.exit(f"agentxray: no app at {a.app}: {e}")
+    except (OSError, ValueError, ExpatError) as e:
+        sys.exit(f"agentxray: can't read the app at {a.app}: {e}")
     if a.json:
         print(json.dumps(findings, indent=2, ensure_ascii=False))
     else:
