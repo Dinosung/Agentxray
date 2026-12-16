@@ -228,3 +228,7 @@ pytest
 ```
 
 `tests/fixtures/` holds prompt-injection text on purpose. It is test data, not instructions. Mailbox tests run against a fake IMAP object, with no network.
+
+## License
+
+MIT. See `LICENSE`.
