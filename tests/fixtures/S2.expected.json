@@ -1,0 +1,12 @@
+{
+  "note": "The same scam with the user's own handle as the display name.",
+  "recipient": "jordan.lee42@example.com",
+  "verdict": "caution",
+  "ids": [
+    "phish.self_impersonation",
+    "phish.storage_page_link"
+  ],
+  "absent": [
+    "phish.brand_impersonation"
+  ]
+}

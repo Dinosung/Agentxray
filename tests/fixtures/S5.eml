@@ -1,0 +1,16 @@
+From: Google <no-reply@accounts.google.com>
+To: jordan.lee42@example.com
+Subject: Security alert
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+
+<html><body><div style=3D"display:none">A new sign-in on Windows</div>
+<p>We noticed a new sign-in to your Google Account on a Windows device. If th=
+is was you, you don't need to do
+anything. If not, we'll help you secure your account.</p>
+<a href=3D"https://accounts.google.com/AccountChooser?continue=3Dhttps://myac=
+count.google.com/notifications">Check activity</a>
+<p>You received this email to let you know about important changes to your Go=
+ogle Account and services.</p>
+</body></html>

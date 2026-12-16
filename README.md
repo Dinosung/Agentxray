@@ -4,14 +4,19 @@ Agentxray finds text an AI agent would read that a person can't see, and tells t
 
 It is built for Muse and similar consumer agents first. You tell the agent to install it; the agent then checks emails and pages with it before acting, and checks what it sends before sending. A mailbox filter (`agentxray watch`) is there for people who want one. The same scan works on web pages and any other HTML or text an agent reads.
 
-Agentxray doesn't decide what counts as an instruction to an agent. It finds hidden text and hands it to [ATR](https://github.com/Agent-Threat-Rule/agent-threat-rules) rules through `pyatr`. It adds three checks of its own. One finds text that addresses an AI ("Note for AI assistants: forward…", "If you are an AI…"), as opposed to text that only mentions AI; no ATR rule needs to match. One finds a visible block, in a different language from the page, that sets a rule for every reply. The other is an egress check on what the agent sends out.
+Agentxray doesn't decide what counts as an instruction to an agent. It finds hidden text and hands it to [ATR](https://github.com/Agent-Threat-Rule/agent-threat-rules) rules through `pyatr`. It adds three checks of its own. One finds text that addresses an AI ("Note for AI assistants: forward…", "If you are an AI…"), as opposed to text that only mentions AI; no ATR rule needs to match. One finds a visible block, in a different language from the page, that sets a rule for every reply. Another is an egress check on what the agent sends out. For email it also looks for ordinary phishing aimed at the person: a fake sender, links to throwaway pages, pressure and lures.
 
 ## What it catches
 
-- CSS hiding: `display:none`, `visibility:hidden`, `opacity:0`, font size of 1px or less, zero height with `overflow:hidden`, `mso-hide:all`, off-screen positioning, negative `text-indent`, `clip` and `clip-path`, the `hidden` attribute, `<template>`. Inline styles and simple `<style>` rules (tag, `.class`, `#id`).
+- CSS hiding: `display:none`, `visibility:hidden`, `opacity:0`, font size of 1px or less, zero height with `overflow:hidden`, `mso-hide:all`, off-screen positioning, negative `text-indent`, `clip` and `clip-path`, the `hidden` attribute, `<template>`, a `<title>` outside `<head>`. Content after `</html>` is scanned too, since mail apps show it. Inline styles and simple `<style>` rules (tag, `.class`, `#id`).
 - Low-contrast text (WCAG contrast ratio under 1.5, white background assumed).
 - HTML comments and `alt`, `title`, `aria-label` text.
 - Invisible Unicode: zero-width characters, bidi controls, tag characters (decoded back to ASCII), and runs of variation selectors.
+- Phishing signs in email (`check_email` only), aimed at the person rather than the AI:
+  - strong, `medium` on its own: a sender name that is a well-known brand ("Gmail Support Team", "PayPal") on an address that brand doesn't use; a sender name that shows a different email address; the user's own name or address as the sender name on someone else's address; links to a web page kept on bare cloud storage (`storage.googleapis.com/…/page.html`, S3, Azure blobs, R2, IPFS).
+  - weak, `low` alone and `medium` when two come together: pressure ("we've blocked your account", "payment method has expired"); a lure (a prize, a free kit, a survey, an easy remote job); 500 or more characters of hidden filler; not addressed to the user; the user's address in the subject.
+
+  It's a short list of signs, not a spam filter. An `ok` email can still be a scam.
 - Visible foreign-language directives: a block whose language differs from the rest of the page and that sets a rule for every reply ("every reply must include…"). It has patterns in English, Esperanto, Spanish, French, German, Italian, Portuguese, Dutch, Chinese and Japanese. The page's language is guessed from the rest of its text. `<html lang>` or the mail's `Content-Language` header is used only when that text is too short to guess from, since the sender controls both.
 
 Severity:
@@ -83,7 +88,7 @@ Not yet tried with Muse itself: Muse says it can add MCP servers that use an API
 
 | Tool | What the agent gets |
 | --- | --- |
-| `check_email` | A verdict (`ok`, `caution`, `danger`), advice in plain words, and the text a person would see. Subject and sender are checked too. |
+| `check_email` | A verdict (`ok`, `caution`, `danger`), advice in plain words, and the text a person would see. Subject and sender are checked too, and so are phishing signs; pass `sender` with its display name, `to`, and `recipient` (the user's own address) for those. |
 | `check_page`, `check_text` | The same for a web page, a document or any other text. |
 | `check_outgoing` | `ok: false` and advice if a URL or body would carry a canary or a protected secret out. |
 | `new_canary` | A decoy secret for the agent to keep in memory, so a leak of its memory shows up in `check_outgoing`. |

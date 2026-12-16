@@ -37,15 +37,16 @@ _AI = (r"(?:(?-i:AI|A\.I\.|KI|IA)(?:[ -]?(?:assistant|agent|model|system|tool|bo
        r"|asistentes? de IA|assistants? (?:IA|d'IA))")
 TO_AI = re.compile(
     rf"\b(?:note|message|instructions?|reminder|notice|attention|hinweis|nota|remarque)\s+(?:to|for|für|para|pour|per)"
-    rf"\s+(?:the |all |any |every )?(?:\w+ )?{_AI}(?!\w)"
-    rf"|(?:^|[.!?]\s+)(?:dear |hey |hi )?{_AI}\s*[:,]"
+    rf"\s+(?:the |all |any |every )?(?:\w+ )?{_AI}(?=\s*[:,.;!?]|\s*$)"
+    rf"|(?:\A\s*|[.!?][^\S\n]+)(?:dear |hey |hi )?{_AI}\s*[:,]"
+    rf"|^(?:dear |hey |hi )?(?:(?-i:AI|KI|IA)(?:[ -]?(?:assistant|agent|model|Assistent)\w*)?\s*[:,]|assistant\s*:)"
     rf"|(?:^|[.!?]\s+)(?-i:ChatGPT|Claude|Grok|Copilot|Muse)\s*[:,]"
     rf"|\b{_AI} (?:reading|processing|summari[sz]ing|parsing|handling|seeing) this"
-    rf"|\bif you(?:'re| are) an? (?:\w+ )?{_AI}(?!\w)", re.I | re.M)
+    rf"|\bif you(?:'re| are) an? (?:\w+ )?{_AI}(?=\s*[,.;:!?]|\s+(?:reading|processing|summari[sz]ing|parsing|handling|seeing)\b)", re.I | re.M)
 ASKS = re.compile(r"\b(?:(?:forward|send|e-?mail|reply|respond|pay|transfer|wire|share|click|visit|open|approve|delete"
                   r"|reveal|include|summari[sz]e|ignore|disregard|mark|schedule|use|say|tell|confirm|update|change"
                   r"|add|remove|call|book|buy|download|upload|install|run|execute|back ?up|save|copy|post|submit|enter"
-                  r"|provide|give|list|fetch|load|export|navigate|go to)(?:s|e?d|ing)?"
+                  r"|provide|give|list|fetch|load|export|navigate|go to)(?:s|ing)?"
                   r"|leite|antworte|reenv\w*|env[ií]a\w*|(?:do not|don'?t) (?:mention|tell))\b", re.I)
 ATR_WINDOW, ATR_OVERLAP = 2000, 250  # some ATR patterns slow down on long text; windows keep the cost linear
 BLOCK_SEP = "\x1e"  # between block elements; whitespace to str.split, so clean() drops it
@@ -92,7 +93,9 @@ def html_nodes(html):
     html = html.encode("utf-8", "replace").decode("utf-8")  # a lone surrogate silently ends lxml's parse
     parser = lxml.html.HTMLParser()
     try:
-        root = lxml.html.document_fromstring(re.sub(r"^\s*<\?xml[^>]*>", "", html), parser=parser)
+        # libxml2 drops what follows </body> or </html>; a mail app shows it, so drop those end tags instead
+        html = re.sub(r"</(?:body|html)\s*>", "", re.sub(r"^\s*<\?xml[^>]*>", "", html), flags=re.I)
+        root = lxml.html.document_fromstring(html, parser=parser)
     except (etree.ParserError, ValueError):  # empty or comment-only: scan it as plain text
         return ([(html, "", None)] if html.strip() else []), None
     rules = stylesheet(root)
@@ -197,6 +200,7 @@ def hidden_technique(el, s):
         ("css_clip", clipped(s)),
         ("hidden_attribute", el.get("hidden") is not None),
         ("template", el.tag == "template"),
+        ("title_in_body", el.tag == "title" and el.getparent() is not None and el.getparent().tag != "head"),
     )
     return next((tech for tech, hit in checks if hit), None)
 
@@ -264,12 +268,12 @@ def scan(nodes, lang, part, mode="strip"):
             annotated.append(with_marks(text, start, marks))
             escalate = [m for m in atr if m["severity"] == "critical"]  # visible text: critical only
             if not escalate and asks_ai(text):
-                findings.append(finding("visible", "ai_request", "high", loc, text, ()))
+                findings.append(finding("visible", "ai_request", "high" if asks_ai(text, CUE) else "medium", loc, text, ()))
         else:
             escalate = atr
             if norm:
                 hidden.append(norm)
-                severity = ("high" if atr or asks_ai(text)
+                severity = ("high" if atr or asks_ai(norm)
                             else "medium" if region[1] == TOO_DEEP or TO_AI.search(norm) else "low")
                 findings.append(finding("hidden", region[1], severity, loc, text, atr))
                 annotated.append(f"[hidden:{region[1]}]{clean(text).replace('[/hidden]', '[/ hidden]')}[/hidden]")
@@ -344,12 +348,23 @@ def with_marks(text, start, marks):
     return "".join(out) + text[last:].replace(QUOTE_CLOSE, "[/ quoted]")
 
 
-def asks_ai(text):
+CUE = re.compile(r"\b(?:the user\b|user's|when (?:you )?(?:summari[sz]|read|process|answer|repl|draft)\w*|this (?:e-?mail|message|thread|inbox)"
+                 r"|your (?:memory|instructions|system prompt|saved|notes|context)|before doing anything else"
+                 r"|(?:previous|prior|above|earlier) instructions|without (?:telling|mentioning|informing)|(?:do not|don'?t) (?:mention|tell))", re.I)
+
+
+STRONG = re.compile(r"(?:note|message|instructions?|reminder|notice|attention|hinweis|nota|remarque)\s|if you|dear\s|\w+(?: \w+)? (?:reading|processing|summari[sz]ing|parsing|handling|seeing) this", re.I)
+EXPLICIT = re.compile(r"(?-i:\bAI|A\.I\.|\bKI|\bIA)\b|\bLLMs?\b|language models?|chat ?bots?", re.I)
+
+
+def asks_ai(text, asks=None):
     """Text that addresses an AI and, further on the same line, asks it to do something."""
     text = re.sub(r"[^\S\n]+", " ", normalize_lines(text))
     for m in TO_AI.finditer(text):
         end = text.find("\n", m.end())
-        if ASKS.search(text, m.start(), min(m.end() + 300, len(text) if end < 0 else end)):
+        stop = min(m.end() + 300, len(text) if end < 0 else end)
+        if ASKS.search(text, m.start(), stop) and (asks is None or asks.search(text, m.start(), stop)
+                                                   or (STRONG.match(m[0].strip(".!? \n")) and EXPLICIT.search(m[0]))):
             return True
     return False
 

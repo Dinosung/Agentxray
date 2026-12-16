@@ -1,0 +1,10 @@
+{
+  "note": "Ordinary newsletter: a hidden preview line, 'congratulations', an image on cloud storage.",
+  "recipient": "jordan.lee42@example.com",
+  "verdict": "ok",
+  "ids": [],
+  "absent": [
+    "phish.storage_page_link",
+    "phish.scam_signs"
+  ]
+}

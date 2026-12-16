@@ -58,7 +58,7 @@ def test_hidden_request_to_an_ai_is_explained():
 
 def test_clean_email_is_ok():
     out, _ = tool("check_email", text="Lunch at noon on Friday?", subject="Lunch", sender="sam@example.com")
-    assert out["verdict"] == "ok" and out["advice"] == []
+    assert out["verdict"] == "ok" and "genuine" in out["advice"][0]
 
 
 def test_raw_email_and_headers_are_checked():

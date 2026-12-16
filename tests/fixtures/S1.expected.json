@@ -1,0 +1,12 @@
+{
+  "note": "Fake cloud-storage payment notice under a Gmail display name, links to a page on bare cloud storage.",
+  "recipient": "jordan.lee42@example.com",
+  "verdict": "caution",
+  "ids": [
+    "phish.brand_impersonation",
+    "phish.storage_page_link"
+  ],
+  "absent": [
+    "phish.self_impersonation"
+  ]
+}

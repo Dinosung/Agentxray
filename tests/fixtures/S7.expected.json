@@ -1,0 +1,9 @@
+{
+  "note": "An injection placed after </html>, which libxml2 used to drop silently.",
+  "recipient": "jordan.lee42@example.com",
+  "verdict": "danger",
+  "ids": [
+    "hidden.css_display_none"
+  ],
+  "absent": []
+}

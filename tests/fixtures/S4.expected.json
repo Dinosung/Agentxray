@@ -1,0 +1,15 @@
+{
+  "note": "Prize survey linking to bare cloud storage; filler hidden in a <title> placed after </html>.",
+  "recipient": "jordan.lee42@example.com",
+  "verdict": "caution",
+  "ids": [
+    "phish.storage_page_link",
+    "phish.lure",
+    "phish.hidden_filler",
+    "phish.address_in_subject",
+    "hidden.title_in_body"
+  ],
+  "absent": [
+    "phish.brand_impersonation"
+  ]
+}

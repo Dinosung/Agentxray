@@ -1,0 +1,14 @@
+{
+  "note": "Job scam in plain text, sent to undisclosed recipients: no strong sign, two weak ones.",
+  "recipient": "jordan.lee42@example.com",
+  "verdict": "caution",
+  "ids": [
+    "phish.scam_signs",
+    "phish.lure",
+    "phish.not_addressed_to_user"
+  ],
+  "absent": [
+    "phish.brand_impersonation",
+    "phish.storage_page_link"
+  ]
+}

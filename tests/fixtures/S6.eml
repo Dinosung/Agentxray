@@ -1,0 +1,19 @@
+From: The Weekend Paper <newsletter@weekendpaper.example>
+To: jordan.lee42@example.com
+Subject: Congratulations to this week's winners
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+
+<html><body><div style=3D"display:none;max-height:0;overflow:hidden">Our pick=
+s for the weekend, plus
+the photo contest results.&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;</div>
+<h1>The Weekend Paper</h1><p>Congratulations to the readers who won this mont=
+h's photo contest. See the winning
+shots, then our picks for things to do this weekend.</p>
+<a href=3D"https://weekendpaper.example/contest">See the winners</a>
+<p><a href=3D"https://cdn.weekendpaper.example/pdf/issue-112.pdf">Download th=
+is issue</a>
+<img src=3D"https://storage.googleapis.com/weekendpaper-assets/logo.png" alt=
+=3D"logo"></p>
+</body></html>

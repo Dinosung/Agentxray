@@ -1,0 +1,10 @@
+{
+  "note": "A genuine-looking Google alert from Google's own domain: no phishing finding.",
+  "recipient": "jordan.lee42@example.com",
+  "verdict": "ok",
+  "ids": [],
+  "absent": [
+    "phish.brand_impersonation",
+    "phish.scam_signs"
+  ]
+}
