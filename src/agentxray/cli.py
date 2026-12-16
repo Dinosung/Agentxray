@@ -7,6 +7,7 @@ import os
 import sys
 from pathlib import Path
 
+from agentxray.mac import audit
 from agentxray.mail import inspect_email
 from agentxray.scan import RANK, inspect_html, inspect_text
 from agentxray.watch import watch
@@ -27,10 +28,16 @@ def main(argv=None):
     w.add_argument("--interval", type=int, default=60, help="seconds between polls, and before reconnecting")
     w.add_argument("--poll", action="store_true", help="poll even if the server offers IDLE")
     w.add_argument("--json", action="store_true")
+    au = sub.add_parser("audit", help="read-only audit of an installed agent app")
+    au.add_argument("platform", choices=["mac"])
+    au.add_argument("app", help="path to the .app, e.g. /Applications/Example.app")
+    au.add_argument("--root", default="/", help="audit a copy of a Mac's files mounted here")
+    au.add_argument("--home", help="the user's home (default: ~, or <root>/home with --root)")
+    au.add_argument("--json", action="store_true")
     a = p.parse_args(argv)
     if a.cmd == "watch" and a.interval < 1:
         p.error("--interval must be at least 1 second")
-    return scan_cmd(a) if a.cmd == "scan" else watch_cmd(a)
+    return {"scan": scan_cmd, "watch": watch_cmd, "audit": audit_cmd}[a.cmd](a)
 
 
 def scan_cmd(a):
@@ -52,9 +59,7 @@ def scan_cmd(a):
             atr = " ATR:" + ",".join(m["rule_id"] for m in f["atr"]) if f["atr"] else ""
             print(f"{f['severity']:<6} {f['id']:<28} {where}{atr}\n       {f['excerpt'][:100]}")
         print(r.verdict)
-    if not r.findings:
-        return 0
-    return 2 if max(RANK[f["severity"]] for f in r.findings) >= RANK["high"] else 1
+    return exit_code(r.findings)
 
 
 def watch_cmd(a):
@@ -76,3 +81,22 @@ def watch_cmd(a):
     except (OSError, imaplib.IMAP4.error) as e:  # --once
         sys.exit(f"agentxray: {e}")
     return 0
+
+
+def audit_cmd(a):
+    try:
+        findings = audit(a.app, root=a.root, home=a.home)
+    except FileNotFoundError as e:
+        sys.exit(f"agentxray: no app at {a.app}: {e}")
+    if a.json:
+        print(json.dumps(findings, indent=2, ensure_ascii=False))
+    else:
+        for f in findings:
+            print(f"{f['severity']:<6} {f['id']:<28} {f['excerpt']}")
+    return exit_code(findings)
+
+
+def exit_code(findings):
+    if not findings:
+        return 0
+    return 2 if max(RANK[f["severity"]] for f in findings) >= RANK["high"] else 1

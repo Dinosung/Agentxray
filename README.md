@@ -90,6 +90,25 @@ Both checks also look at the text percent-decoded (up to three times), at a URL'
 
 `egress_urls` finds absolute `http(s)://` and scheme-relative `//` URLs, including inside HTML attributes and entities. When unsure, it takes too much rather than too little.
 
+## Audit an agent app on a Mac
+
+```
+agentxray audit mac "/Applications/Example Agent.app" [--json]
+```
+
+A read-only check of what an installed agent app can do, and what other programs could change about it:
+
+| Check | Finding |
+| --- | --- |
+| Permissions (TCC) | Grants the app holds for Screen Recording, Accessibility, Full Disk Access, Input Monitoring, Microphone, Camera and Apple Events (medium). |
+| Settings | If the app isn't sandboxed, any program running as you can rewrite its preferences and Application Support folder without admin rights. Every preference key is listed, with names like `debug`, `url`, `server` or `disable` first (medium). |
+| Code signing | `com.apple.security.cs.disable-library-validation` or `allow-dyld-environment-variables` (high), or no hardened runtime (medium): each lets another program load code into the app. |
+| Launch agents | Plists in `~/Library/LaunchAgents` that start the app (low). |
+
+macOS protects the permission databases. Give the terminal you run it from Full Disk Access (System Settings > Privacy & Security > Full Disk Access). Without it, the audit says it couldn't read them, and doesn't report "no grants".
+
+`--root DIR` audits a copy of a Mac's files mounted at `DIR`, with the user's home at `DIR/home` unless `--home` says otherwise. The tests use this on Linux. Apple changes the permission database's layout between macOS versions. All knowledge of that layout is in `tcc_grants()` in `mac.py`, written for macOS 14 and 15; check it on a real Mac after each major release.
+
 ## Watch a mailbox
 
 ```
