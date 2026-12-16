@@ -8,7 +8,9 @@ import sys
 from xml.parsers.expat import ExpatError
 from pathlib import Path
 
+from agentxray import server
 from agentxray.mac import audit
+from agentxray.egress import check_egress
 from agentxray.mail import inspect_email
 from agentxray.scan import RANK, inspect_html, inspect_text
 from agentxray.watch import watch
@@ -35,10 +37,17 @@ def main(argv=None):
     au.add_argument("--root", default="/", help="audit a copy of a Mac's files mounted here")
     au.add_argument("--home", help="the user's home (default: ~, or <root>/home with --root)")
     au.add_argument("--json", action="store_true")
+    sub.add_parser("mcp", help="run the MCP server on stdin/stdout, for AI agents")
+    f = sub.add_parser("fetch", help="fetch a URL and print only the text a person would see")
+    f.add_argument("url")
+    e = sub.add_parser("egress", help="check a URL (and body) before sending it; exit 2 if it would leak")
+    e.add_argument("url")
+    e.add_argument("--body", help="file holding the request body (- for stdin)")
     a = p.parse_args(argv)
     if a.cmd == "watch" and a.interval < 1:
         p.error("--interval must be at least 1 second")
-    return {"scan": scan_cmd, "watch": watch_cmd, "audit": audit_cmd}[a.cmd](a)
+    return {"scan": scan_cmd, "watch": watch_cmd, "audit": audit_cmd, "mcp": lambda a: server.serve(),
+            "fetch": fetch_cmd, "egress": egress_cmd}[a.cmd](a)
 
 
 def scan_cmd(a):
@@ -101,3 +110,20 @@ def exit_code(findings):
     if not findings:
         return 0
     return 2 if max(RANK[f["severity"]] for f in findings) >= RANK["high"] else 1
+
+
+def fetch_cmd(a):
+    """For agents with a shell but no MCP: same as the fetch_url tool, as JSON."""
+    try:
+        out = server.fetch_url(a.url, os.environ)
+    except (OSError, ValueError) as e:
+        sys.exit(f"agentxray: {e}")
+    print(json.dumps(out, indent=2, ensure_ascii=False))
+    return {"allow": 0, "flag": 1}.get(out["verdict"], 2)
+
+
+def egress_cmd(a):
+    body = "" if a.body is None else sys.stdin.read() if a.body == "-" else Path(a.body).read_text()
+    found = check_egress(a.url, body, **server.egress_config(os.environ))
+    print(json.dumps({"ok": not found, "findings": found}, indent=2))
+    return 2 if found else 0

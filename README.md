@@ -30,6 +30,51 @@ pip install git+ssh://git@github.com/Dinosung/agentxray.git
 
 Python 3.10 or later.
 
+## Give it to your AI agent
+
+An agent uses Agentxray as a gateway. It reads the web and your mail through Agentxray, and checks with Agentxray before sending anything out. Any agent that can add an MCP server or an Agent Skill can use it with no change to the agent's code.
+
+### As an MCP server
+
+Add this to your agent's MCP configuration (the file and its location depend on the agent):
+
+```json
+{
+  "mcpServers": {
+    "agentxray": {
+      "command": "agentxray",
+      "args": ["mcp"],
+      "env": {
+        "AGENTXRAY_ALLOW_HOSTS": "api.example.com,*.mycompany.com",
+        "AGENTXRAY_SECRETS": "sk-your-api-key",
+        "AGENTXRAY_IMAP_HOST": "imap.gmail.com",
+        "AGENTXRAY_USER": "you@gmail.com",
+        "AGENTXRAY_PASSWORD": "your app password"
+      }
+    }
+  }
+}
+```
+
+The agent gets six tools:
+
+| Tool | What the agent gets |
+| --- | --- |
+| `fetch_url` | A web page's visible text with hidden injections removed, and a verdict. A URL that would leak a secret or canary is not fetched (`blocked`), and neither are local-network addresses. |
+| `list_mail`, `read_mail` | Your mail, cleaned the same way, read-only: nothing is marked read, moved or changed. |
+| `scan_html`, `scan_text` | The same cleaning for content the agent already has. |
+| `check_egress` | `ok: false` if a URL or body it's about to send would leak a secret or canary. |
+
+The settings come only from the `env` block above, never from the agent's tool calls. So text the agent reads can't widen the allowlist or point the mailbox elsewhere. Results never contain the hidden text, only its kind (`css_display_none`, `html_comment`…).
+
+### As an Agent Skill
+
+Copy `skills/agentxray/` into your agent's skills folder. `SKILL.md` tells the agent when to use the tools above. For agents with a shell but no MCP, it uses the CLI: `agentxray fetch <url>`, `agentxray scan <file>`, `agentxray egress <url> --body <file>`.
+
+### What this does and doesn't guarantee
+
+The agent has to use these tools instead of its own web and mail access. The MCP server and the skill tell it to, but nothing forces it. For a hard guarantee, turn off the agent's own browsing and mail connectors, so Agentxray is its only way in. Mail filtering with `agentxray watch` (below) works whatever the agent does.
+
 ## Scan a file
 
 ```
@@ -39,9 +84,9 @@ agentxray scan mail.eml --json
 
 Exit code 0 means no findings, 1 means findings below high, and 2 means at least one high finding.
 
-## Use it in an agent
+## Use it in your own agent's code
 
-Call it on anything the agent is about to read, before the text reaches the model:
+If you build the agent, call it on anything the agent is about to read, before the text reaches the model:
 
 ```python
 from agentxray import inspect_email, inspect_html, inspect_text
