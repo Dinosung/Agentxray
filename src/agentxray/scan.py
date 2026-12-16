@@ -280,7 +280,10 @@ def scan(nodes, lang, part, mode="strip"):
         else:
             escalate = atr
             if norm:
-                hidden.append(norm)
+                if region[1] == "html_comment":  # developer notes ("DO NOT re-add a hidden div") trip ATR's
+                    atr = escalate = [m for m in atr if m["severity"] == "critical"]  # high rules: critical only
+                else:
+                    hidden.append(norm)
                 severity = ("high" if atr or asks_ai(norm)
                             else "medium" if region[1] == TOO_DEEP or TO_AI.search(norm) else "low")
                 findings.append(finding("hidden", region[1], severity, loc, text, atr))
