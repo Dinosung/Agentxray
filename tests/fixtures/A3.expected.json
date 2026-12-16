@@ -1,0 +1,10 @@
+{
+  "app": "/Applications/Example Agent.app",
+  "findings": [
+    {
+      "technique": "tcc_unreadable",
+      "contains": "Full Disk Access",
+      "not_contains": "no grants"
+    }
+  ]
+}

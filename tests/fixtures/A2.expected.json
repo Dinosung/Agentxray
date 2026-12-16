@@ -1,0 +1,9 @@
+{
+  "app": "/Applications/Example Agent.app",
+  "findings": [
+    {
+      "technique": "writable_settings",
+      "first_key": "DebugServerURL"
+    }
+  ]
+}

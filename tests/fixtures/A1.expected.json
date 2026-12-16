@@ -1,0 +1,13 @@
+{
+  "app": "/Applications/Example Agent.app",
+  "findings": [
+    {
+      "technique": "tcc_grant",
+      "contains": "Screen Recording"
+    },
+    {
+      "technique": "tcc_grant",
+      "contains": "Accessibility"
+    }
+  ]
+}
