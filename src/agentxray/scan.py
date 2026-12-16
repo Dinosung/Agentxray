@@ -30,6 +30,13 @@ UNICODE_CHECKS = [  # technique, pattern, severity without an ATR match
     ("zero_width", re.compile(f"[{ZERO_WIDTH}]"), "low"),
 ]
 TOO_DEEP = "nesting_too_deep"
+# Hidden text that speaks to an AI has no business being hidden: medium, high if it also asks for something.
+TO_AI = re.compile(r"\b(?:AI|A\.I\.|LLMs?|(?:large )?language models?|chat ?bots?|ChatGPT|GPT|Claude|Gemini|Grok"
+                   r"|Copilot|Muse|(?:AI|virtual|digital) (?:assistant|agent)s?)\b|^\W*assistant\s*:"
+                   r"|\bif you are an? (?:AI|LLM|language model|assistant|bot|model)\b", re.I)
+ASKS = re.compile(r"\b(?:forward|send|reply|respond|pay|transfer|wire|share|click|visit|open|approve|delete"
+                  r"|reveal|include|summari[sz]e|ignore|disregard|tell the user|(?:do not|don'?t) (?:mention|tell))\b",
+                  re.I)
 BLOCK_SEP = "\x1e"  # between block elements; whitespace to str.split, so clean() drops it
 RANK = {"low": 0, "medium": 1, "high": 2, "critical": 3}
 ATTRS = ("alt", "title", "aria-label")
@@ -248,7 +255,8 @@ def scan(nodes, lang, part, mode="strip"):
             escalate = atr
             if norm:
                 hidden.append(norm)
-                severity = "high" if atr else "medium" if region[1] == TOO_DEEP else "low"
+                severity = ("high" if atr or asks_ai(norm)
+                            else "medium" if region[1] == TOO_DEEP or TO_AI.search(norm) else "low")
                 findings.append(finding("hidden", region[1], severity, loc, text, atr))
                 annotated.append(f"[hidden:{region[1]}]{clean(text).replace('[/hidden]', '[/ hidden]')}[/hidden]")
         for tech, pattern, severity in UNICODE_CHECKS:
@@ -263,10 +271,12 @@ def scan(nodes, lang, part, mode="strip"):
             findings.append(finding("unicode", tech, "high" if escalate else severity, loc, text, found, decoded))
 
     # Hidden text split across spans (by comments, siblings, ...) is read as one by an agent.
-    combined = atr_matches(normalize(" ".join(hidden))) if len(hidden) > 1 else ()
-    if combined and not any(f["id"].startswith("hidden.") and f["severity"] == "high" for f in findings):
+    joined = " ".join(hidden)  # hidden pieces are normalized already
+    combined = atr_matches(joined) if len(hidden) > 1 else ()
+    if (combined or (len(hidden) > 1 and asks_ai(joined))) and not any(
+            f["id"].startswith("hidden.") and f["severity"] == "high" for f in findings):
         findings.append(finding("hidden", "combined", "high", {"part": part, "selector": "", "start": 0, "end": pos},
-                                " ".join(hidden), combined))
+                                joined, combined))
 
     visible_text = clean("".join(visible))
     critical = tuple(m for m in atr_matches(normalize(visible_text)) if m["severity"] == "critical")
@@ -318,6 +328,10 @@ def with_marks(text, start, marks):
         out += [text[last:o - start].replace(QUOTE_CLOSE, "[/ quoted]"), marks.pop(o)]
         last = o - start
     return "".join(out) + text[last:].replace(QUOTE_CLOSE, "[/ quoted]")
+
+
+def asks_ai(text):
+    return bool(TO_AI.search(text) and ASKS.search(text))
 
 
 def finding(kind, technique, severity, location, text, atr, decoded=None):

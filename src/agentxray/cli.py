@@ -1,4 +1,4 @@
-"""agentxray scan | watch"""
+"""agentxray scan | watch | audit | mcp | serve | egress"""
 
 import argparse
 import imaplib
@@ -10,7 +10,6 @@ from pathlib import Path
 
 from agentxray import server
 from agentxray.mac import audit
-from agentxray.egress import check_egress
 from agentxray.mail import inspect_email
 from agentxray.scan import RANK, inspect_html, inspect_text
 from agentxray.watch import watch
@@ -22,6 +21,7 @@ def main(argv=None):
     s = sub.add_parser("scan", help="scan one .eml, .html or .txt file (- for stdin)")
     s.add_argument("file")
     s.add_argument("--json", action="store_true")
+    s.add_argument("--agent", action="store_true", help="advice for an AI agent, as JSON, without the hidden text")
     w = sub.add_parser("watch", help="poll an IMAP folder; password in AGENTXRAY_PASSWORD")
     w.add_argument("--host", required=True)
     w.add_argument("--user", required=True)
@@ -38,8 +38,9 @@ def main(argv=None):
     au.add_argument("--home", help="the user's home (default: ~, or <root>/home with --root)")
     au.add_argument("--json", action="store_true")
     sub.add_parser("mcp", help="run the MCP server on stdin/stdout, for AI agents")
-    f = sub.add_parser("fetch", help="fetch a URL and print only the text a person would see")
-    f.add_argument("url")
+    sv = sub.add_parser("serve", help="run the MCP server over HTTP at /mcp; keys in AGENTXRAY_API_KEYS")
+    sv.add_argument("--host", default="127.0.0.1")
+    sv.add_argument("--port", type=int, default=8080)
     e = sub.add_parser("egress", help="check a URL (and body) before sending it; exit 2 if it would leak")
     e.add_argument("url")
     e.add_argument("--body", help="file holding the request body (- for stdin)")
@@ -47,7 +48,7 @@ def main(argv=None):
     if a.cmd == "watch" and a.interval < 1:
         p.error("--interval must be at least 1 second")
     return {"scan": scan_cmd, "watch": watch_cmd, "audit": audit_cmd, "mcp": lambda a: server.serve(),
-            "fetch": fetch_cmd, "egress": egress_cmd}[a.cmd](a)
+            "serve": serve_cmd, "egress": egress_cmd}[a.cmd](a)
 
 
 def scan_cmd(a):
@@ -56,12 +57,14 @@ def scan_cmd(a):
     except OSError as e:
         sys.exit(f"agentxray: {e}")
     if a.file.endswith(".txt"):
-        r = inspect_text(data.decode("utf-8", "replace"))
+        kind, r = "text", inspect_text(data.decode("utf-8", "replace"))
     elif a.file.endswith((".html", ".htm")) or data.lstrip()[:1] == b"<":
-        r = inspect_html(data.decode("utf-8", "replace"))
+        kind, r = "html", inspect_html(data.decode("utf-8", "replace"))
     else:
-        r = inspect_email(data)
-    if a.json:
+        kind, r = "email", inspect_email(data)
+    if a.agent:
+        print(json.dumps(server.advise(r, "email" if kind == "email" else "page" if kind == "html" else "text"), indent=2))
+    elif a.json:
         print(json.dumps(r._asdict(), indent=2, ensure_ascii=False))
     else:
         for f in r.findings:
@@ -112,18 +115,23 @@ def exit_code(findings):
     return 2 if max(RANK[f["severity"]] for f in findings) >= RANK["high"] else 1
 
 
-def fetch_cmd(a):
-    """For agents with a shell but no MCP: same as the fetch_url tool, as JSON."""
+def serve_cmd(a):
+    keys = {k.strip() for k in os.environ.get("AGENTXRAY_API_KEYS", "").split(",") if k.strip()}
+    origins = {o.strip() for o in os.environ.get("AGENTXRAY_ORIGINS", "").split(",") if o.strip()}
+    httpd = server.http_server(a.host, a.port, keys=keys, origins=origins)
+    print(f"agentxray: MCP over HTTP at http://{a.host}:{httpd.server_address[1]}/mcp", file=sys.stderr)
     try:
-        out = server.fetch_url(a.url, os.environ)
-    except (OSError, ValueError) as e:
-        sys.exit(f"agentxray: {e}")
-    print(json.dumps(out, indent=2, ensure_ascii=False))
-    return {"allow": 0, "flag": 1}.get(out["verdict"], 2)
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    return 0
 
 
 def egress_cmd(a):
-    body = "" if a.body is None else sys.stdin.read() if a.body == "-" else Path(a.body).read_text()
-    found = check_egress(a.url, body, **server.egress_config(os.environ))
-    print(json.dumps({"ok": not found, "findings": found}, indent=2))
-    return 2 if found else 0
+    try:
+        body = b"" if a.body is None else sys.stdin.buffer.read() if a.body == "-" else Path(a.body).read_bytes()
+    except OSError as e:
+        sys.exit(f"agentxray: {e}")
+    out = server.check_outgoing(a.url, body.decode("utf-8", "replace"), os.environ)
+    print(json.dumps(out, indent=2))
+    return 0 if out["ok"] else 2

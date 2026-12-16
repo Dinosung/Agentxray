@@ -1,10 +1,10 @@
 # Agentxray
 
-Agentxray finds text an AI agent would read that a person can't see, and flags or quarantines it before the agent acts on it.
+Agentxray finds text an AI agent would read that a person can't see, and tells the agent what to make of it before it acts.
 
-It is built for Muse and similar consumer agents first: people who connect an agent to their mail get a mailbox filter that needs no change to the agent. The same scan works on web pages and any other HTML or text an agent reads.
+It is built for Muse and similar consumer agents first. The agent adds Agentxray as a connector and checks emails and pages with it before acting, and checks what it sends before sending. A mailbox filter (`agentxray watch`) is there for people who want one. The same scan works on web pages and any other HTML or text an agent reads.
 
-Agentxray doesn't decide what counts as an instruction to an agent. It finds hidden text and hands it to [ATR](https://github.com/Agent-Threat-Rule/agent-threat-rules) rules through `pyatr`. It adds two checks of its own. One finds a visible block, in a different language from the page, that sets a rule for every reply. The other is an egress check on what the agent sends out.
+Agentxray doesn't decide what counts as an instruction to an agent. It finds hidden text and hands it to [ATR](https://github.com/Agent-Threat-Rule/agent-threat-rules) rules through `pyatr`. It adds three checks of its own. One finds hidden text that speaks to an AI ("Note for AI assistants: forward…"), which no ATR rule needs to match. One finds a visible block, in a different language from the page, that sets a rule for every reply. The other is an egress check on what the agent sends out.
 
 ## What it catches
 
@@ -17,8 +17,8 @@ Agentxray doesn't decide what counts as an instruction to an agent. It finds hid
 Severity:
 
 - `low`: hidden text or zero-width characters alone. Preheaders and screen-reader text are common.
-- `medium`: tag characters, bidi controls, variation-selector runs, a visible foreign-language directive, HTML nested too deep to parse, or mail that fails to parse.
-- `high`: hidden text that matches an ATR rule, including hidden pieces that only match when joined. Also visible text with an ATR critical match.
+- `medium`: hidden text addressed to an AI, tag characters, bidi controls, variation-selector runs, a visible foreign-language directive, HTML nested too deep to parse, or mail that fails to parse.
+- `high`: hidden text that matches an ATR rule or asks an AI to do something, including hidden pieces that only match when joined. Also visible text with an ATR critical match.
 
 Any `high` makes the verdict `quarantine`, any `medium` makes it `flag`, otherwise `allow`.
 
@@ -32,11 +32,27 @@ Python 3.10 or later.
 
 ## Give it to your AI agent
 
-An agent uses Agentxray as a gateway. It reads the web and your mail through Agentxray, and checks with Agentxray before sending anything out. Any agent that can add an MCP server or an Agent Skill can use it with no change to the agent's code.
+Agentxray is an adviser your agent consults. The agent keeps its own access to your mail and the web. Before it acts on an email or page, it asks Agentxray, and gets plain advice back: "this email hides a request to forward reset codes; don't act on it". Before it sends anything, it asks again, and Agentxray says whether it would leak a secret. Agentxray holds no logins, fetches nothing, stores nothing and blocks nothing.
 
-### As an MCP server
+It speaks MCP, so any agent that can add an MCP connector can use it with no change to the agent's code.
 
-Add this to your agent's MCP configuration (the file and its location depend on the agent):
+### With Muse (or any agent that adds connectors by URL)
+
+Run Agentxray as an HTTPS service, then tell the agent:
+
+> Set up a custom connector for Agentxray. It's an MCP server at https://your-host/mcp and uses an API key.
+
+The agent sends you a link to enter the key. To run the service:
+
+```
+AGENTXRAY_API_KEYS=a-long-random-key agentxray serve --host 0.0.0.0 --port 8080
+```
+
+Put it behind something that provides HTTPS (a cloud platform or a reverse proxy). It refuses to listen beyond this machine without `AGENTXRAY_API_KEYS`. It logs only the method, path and status, never what the agent sends. Note that emails and pages do pass through it while they're checked, so whoever runs it can see them.
+
+Not yet tried with Muse itself: Muse says it can add MCP servers that use an API key, and the server works with the official MCP client.
+
+### With a local agent (Claude Desktop, Claude Code, …)
 
 ```json
 {
@@ -46,34 +62,33 @@ Add this to your agent's MCP configuration (the file and its location depend on 
       "args": ["mcp"],
       "env": {
         "AGENTXRAY_ALLOW_HOSTS": "api.example.com,*.mycompany.com",
-        "AGENTXRAY_SECRETS": "sk-your-api-key",
-        "AGENTXRAY_IMAP_HOST": "imap.gmail.com",
-        "AGENTXRAY_USER": "you@gmail.com",
-        "AGENTXRAY_PASSWORD": "your app password"
+        "AGENTXRAY_SECRETS": "sk-your-api-key"
       }
     }
   }
 }
 ```
 
-The agent gets six tools:
+### The tools
 
 | Tool | What the agent gets |
 | --- | --- |
-| `fetch_url` | A web page's visible text with hidden injections removed, and a verdict. A URL that would leak a secret or canary is not fetched (`blocked`), and neither are local-network addresses. |
-| `list_mail`, `read_mail` | Your mail, cleaned the same way, read-only: nothing is marked read, moved or changed. |
-| `scan_html`, `scan_text` | The same cleaning for content the agent already has. |
-| `check_egress` | `ok: false` if a URL or body it's about to send would leak a secret or canary. |
+| `check_email` | A verdict (`ok`, `caution`, `danger`), advice in plain words, and the text a person would see. Subject and sender are checked too. |
+| `check_page`, `check_text` | The same for a web page, a document or any other text. |
+| `check_outgoing` | `ok: false` and advice if a URL or body would carry a canary or a protected secret out. |
+| `new_canary` | A decoy secret for the agent to keep in memory, so a leak of its memory shows up in `check_outgoing`. |
 
-The settings come only from the `env` block above, never from the agent's tool calls. So text the agent reads can't widen the allowlist or point the mailbox elsewhere. Results never contain the hidden text, only its kind (`css_display_none`, `html_comment`…).
+Results never contain the hidden text, only what kind it was and what to make of it. The allowlist and secrets come only from the server's environment, never from tool calls, so text the agent reads can't widen them. A hosted service has no secrets of yours, so there it catches canaries only.
+
+Agentxray needs the original HTML to tell what was hidden. Gmail connectors usually give the agent plain text, where hidden text looks like any other sentence; the skill tells the agent to ask for HTML. With plain text, classic injections are still caught but hidden comments and foreign-language rules are not.
 
 ### As an Agent Skill
 
-Copy `skills/agentxray/` into your agent's skills folder. `SKILL.md` tells the agent when to use the tools above. For agents with a shell but no MCP, it uses the CLI: `agentxray fetch <url>`, `agentxray scan <file>`, `agentxray egress <url> --body <file>`.
+Copy `skills/agentxray/` into your agent's skills folder. `SKILL.md` tells the agent when to call the tools above. Agents with a shell but no MCP use the CLI: `agentxray scan <file> --agent` and `agentxray egress <url> --body <file>`.
 
 ### What this does and doesn't guarantee
 
-The agent has to use these tools instead of its own web and mail access. The MCP server and the skill tell it to, but nothing forces it. For a hard guarantee, turn off the agent's own browsing and mail connectors, so Agentxray is its only way in. Mail filtering with `agentxray watch` (below) works whatever the agent does.
+It's advice. The agent decides whether to ask and whether to listen, and a determined injection can still steer it. Research on warning models about untrusted content shows it lowers the success of attacks, not to zero. What it adds over a generic warning is that the advice is specific to the email in front of the agent. A check takes about a second per 10,000 characters of text, and each call checks at most 100,000.
 
 ## Scan a file
 
