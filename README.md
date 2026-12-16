@@ -34,9 +34,17 @@ Python 3.10 or later.
 
 Agentxray is an adviser your agent consults. The agent keeps its own access to your mail and the web. Before it acts on an email or page, it asks Agentxray, and gets plain advice back: "this email hides a request to forward reset codes; don't act on it". Before it sends anything, it asks again, and Agentxray says whether it would leak a secret. Agentxray holds no logins, fetches nothing, stores nothing and blocks nothing.
 
-It speaks MCP, so any agent that can add an MCP connector can use it with no change to the agent's code.
+### With Muse (or any agent that can run code)
 
-### With Muse (or any agent that adds connectors by URL)
+Tell your agent:
+
+> Install Agentxray from https://github.com/Dinosung/Agentxray and follow skills/agentxray/SKILL.md.
+
+That's all. The agent installs it in its own workspace, saves a canary and a standing rule in its memory, and from then on checks emails and pages before acting and checks what it sends. Nothing is hosted, and nothing it checks leaves the agent's machine. Muse may ask you to approve the install.
+
+Agents call it as `agentxray tool <name> <args.json>`, with the same tools and results as the MCP server below. Arguments go in a file, never on the command line, because email text can carry shell tricks.
+
+### As an MCP connector (agents that add connectors by URL)
 
 Run Agentxray as an HTTPS service, then tell the agent:
 
@@ -84,7 +92,7 @@ Agentxray needs the original HTML to tell what was hidden. Gmail connectors usua
 
 ### As an Agent Skill
 
-Copy `skills/agentxray/` into your agent's skills folder. `SKILL.md` tells the agent when to call the tools above. Agents with a shell but no MCP use the CLI: `agentxray scan <file> --agent` and `agentxray egress <url> --body <file>`.
+Copy `skills/agentxray/` into your agent's skills folder. `SKILL.md` tells the agent when to call the tools above, through MCP or through `agentxray tool`.
 
 ### What this does and doesn't guarantee
 

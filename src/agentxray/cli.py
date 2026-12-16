@@ -41,6 +41,10 @@ def main(argv=None):
     sv = sub.add_parser("serve", help="run the MCP server over HTTP at /mcp; keys in AGENTXRAY_API_KEYS")
     sv.add_argument("--host", default="127.0.0.1")
     sv.add_argument("--port", type=int, default=8080)
+    t = sub.add_parser("tool", help="run one of the MCP tools (check_email, check_page, check_text, "
+                       "check_outgoing, new_canary); arguments as a JSON object in a file (- for stdin)")
+    t.add_argument("name", choices=sorted(server.NAMES))
+    t.add_argument("args", nargs="?", help="JSON file with the tool's arguments, or - for stdin")
     e = sub.add_parser("egress", help="check a URL (and body) before sending it; exit 2 if it would leak")
     e.add_argument("url")
     e.add_argument("--body", help="file holding the request body (- for stdin)")
@@ -48,7 +52,7 @@ def main(argv=None):
     if a.cmd == "watch" and a.interval < 1:
         p.error("--interval must be at least 1 second")
     return {"scan": scan_cmd, "watch": watch_cmd, "audit": audit_cmd, "mcp": lambda a: server.serve(),
-            "serve": serve_cmd, "egress": egress_cmd}[a.cmd](a)
+            "serve": serve_cmd, "tool": tool_cmd, "egress": egress_cmd}[a.cmd](a)
 
 
 def scan_cmd(a):
@@ -137,3 +141,22 @@ def egress_cmd(a):
     out = server.check_outgoing(a.url, body.decode("utf-8", "replace"), os.environ)
     print(json.dumps(out, indent=2))
     return 0 if out["ok"] else 2
+
+
+def tool_cmd(a):
+    """Same result as the MCP tool, as JSON. Exit 0 for ok, 1 for caution, 2 for danger, a leak or an error."""
+    try:
+        text = "{}" if a.args is None else sys.stdin.read() if a.args == "-" else Path(a.args).read_text("utf-8")
+        args = json.loads(text)
+    except (OSError, ValueError) as e:
+        sys.exit(f"agentxray: can't read the arguments: {e}")
+    try:
+        out = server.call(a.name, args, os.environ)
+    except server.ArgumentError as e:
+        out = {"error": str(e)}
+    finally:
+        server.atr_matches.cache_clear()
+    print(json.dumps(out, indent=2))
+    if "error" in out or out.get("ok") is False:
+        return 2
+    return {"ok": 0, "caution": 1}.get(out.get("verdict", "ok"), 2)

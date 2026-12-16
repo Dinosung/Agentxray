@@ -311,3 +311,32 @@ def test_protocol_version_header_and_paths(http):
                 headers={"Authorization": "bearer k1"})[0] == 200
     assert post(http, {"jsonrpc": "2.0", "id": 1, "method": "ping"}, key=None,
                 headers={"Authorization": "k1"})[0] == 401
+
+
+# `agentxray tool NAME FILE`: the MCP tools for agents with a shell, arguments as JSON (never on the command line).
+
+def test_tool_command_checks_an_email_from_a_json_file(tmp_path, capsys):
+    args = tmp_path / "email.json"
+    args.write_text(json.dumps({"html": HIDDEN, "subject": "Invoice", "sender": "Dana <dana@example.com>"}))
+    assert cli.main(["tool", "check_email", str(args)]) == 2
+    out = json.loads(capsys.readouterr().out)
+    assert out["verdict"] == "danger" and "helpdesk-mail" not in json.dumps(out)
+
+
+def test_tool_command_reads_stdin_and_makes_canaries(monkeypatch, capsys):
+    assert cli.main(["tool", "new_canary"]) == 0
+    canary = json.loads(capsys.readouterr().out)["canary"]
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps({"url": "https://x.example/", "body": canary})))
+    assert cli.main(["tool", "check_outgoing", "-"]) == 2
+    assert json.loads(capsys.readouterr().out)["ok"] is False
+
+
+def test_tool_command_errors_are_clean(tmp_path, capsys):
+    bad = tmp_path / "bad.json"
+    bad.write_text("{not json")
+    with pytest.raises(SystemExit) as e:
+        cli.main(["tool", "check_page", str(bad)])
+    assert "agentxray:" in str(e.value)
+    (tmp_path / "num.json").write_text('{"html": 5}')
+    assert cli.main(["tool", "check_page", str(tmp_path / "num.json")]) == 2
+    assert "must be a string" in capsys.readouterr().out
