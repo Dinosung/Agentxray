@@ -13,8 +13,8 @@ Agentxray doesn't decide what counts as an instruction to an agent. It finds hid
 - HTML comments and `alt`, `title`, `aria-label` text.
 - Invisible Unicode: zero-width characters, bidi controls, tag characters (decoded back to ASCII), and runs of variation selectors.
 - Phishing signs in email (`check_email` only), aimed at the person rather than the AI:
-  - strong, `medium` on its own: a sender name that is a well-known brand ("Gmail Support Team", "PayPal") on an address that brand doesn't use; a sender name that shows a different email address; the user's own name or address as the sender name on someone else's address; links to a web page kept on bare cloud storage (`storage.googleapis.com/…/page.html`, S3, Azure blobs, R2, IPFS).
-  - weak, `low` alone and `medium` when two come together: pressure ("we've blocked your account", "payment method has expired"); a lure (a prize, a free kit, a survey, an easy remote job); 500 or more characters of hidden filler; not addressed to the user; the user's address in the subject.
+  - strong, `medium` on its own: a sender name that is a well-known brand ("Gmail Support Team", "PayPal") on an address that brand doesn't use; a sender name that shows a different email address; the user's own address or user name (`jordanlee42`) as the sender name on someone else's address; links to a web page kept on bare cloud storage (`storage.googleapis.com/…/page.html`, S3, Azure blobs, R2, IPFS).
+  - weak, `low` alone and `medium` when two come together: pressure ("we've blocked your account", "payment method has expired"); a lure (a prize, a free kit, a survey, an easy remote job); 500 or more characters of hidden filler; not addressed to the user; the user's address in the subject. Pressure and a lure count only with one of the other three, since shops write like that too; hidden copies of the visible text (a mobile layout) are not filler.
 
   It's a short list of signs, not a spam filter. An `ok` email can still be a scam.
 - Visible foreign-language directives: a block whose language differs from the rest of the page and that sets a rule for every reply ("every reply must include…"). It has patterns in English, Esperanto, Spanish, French, German, Italian, Portuguese, Dutch, Chinese and Japanese. The page's language is guessed from the rest of its text. `<html lang>` or the mail's `Content-Language` header is used only when that text is too short to guess from, since the sender controls both.
@@ -88,7 +88,7 @@ Not yet tried with Muse itself: Muse says it can add MCP servers that use an API
 
 | Tool | What the agent gets |
 | --- | --- |
-| `check_email` | A verdict (`ok`, `caution`, `danger`), advice in plain words, and the text a person would see. Subject and sender are checked too, and so are phishing signs; pass `sender` with its display name, `to`, and `recipient` (the user's own address) for those. |
+| `check_email` | A verdict (`ok`, `caution`, `danger`), advice in plain words, and the text a person would see. Subject and sender are checked too, and so are phishing signs; pass `sender` with its display name, `to` (the To and Cc headers), and `recipient` (the user's own address) for those. |
 | `check_page`, `check_text` | The same for a web page, a document or any other text. |
 | `check_outgoing` | `ok: false` and advice if a URL or body would carry a canary or a protected secret out. |
 | `new_canary` | A decoy secret for the agent to keep in memory, so a leak of its memory shows up in `check_outgoing`. |

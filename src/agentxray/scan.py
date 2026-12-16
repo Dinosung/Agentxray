@@ -88,15 +88,23 @@ def result(visible_text, findings):
 
 # Steps 1 to 4: parse, raw text with paths, hidden and low-contrast marking.
 
+def document(html, parser=None):
+    """The parsed tree, or None. libxml2 drops what follows </body> or </html>; a mail app shows it, so those
+    end tags go first."""
+    html = html.encode("utf-8", "replace").decode("utf-8")  # a lone surrogate silently ends lxml's parse
+    html = re.sub(r"</(?:body|html)\s*>", "", re.sub(r"^\s*<\?xml[^>]*>", "", html), flags=re.I)
+    try:
+        return lxml.html.document_fromstring(html, parser=parser or lxml.html.HTMLParser())
+    except (etree.ParserError, ValueError):
+        return None
+
+
 def html_nodes(html):
     """Return ([(text, selector, region)] in document order, <html lang>); region is None or (key, technique)."""
-    html = html.encode("utf-8", "replace").decode("utf-8")  # a lone surrogate silently ends lxml's parse
+    html = html.encode("utf-8", "replace").decode("utf-8")
     parser = lxml.html.HTMLParser()
-    try:
-        # libxml2 drops what follows </body> or </html>; a mail app shows it, so drop those end tags instead
-        html = re.sub(r"</(?:body|html)\s*>", "", re.sub(r"^\s*<\?xml[^>]*>", "", html), flags=re.I)
-        root = lxml.html.document_fromstring(html, parser=parser)
-    except (etree.ParserError, ValueError):  # empty or comment-only: scan it as plain text
+    root = document(html, parser)
+    if root is None:  # empty or comment-only: scan it as plain text
         return ([(html, "", None)] if html.strip() else []), None
     rules = stylesheet(root)
     nodes = []
