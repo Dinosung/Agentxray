@@ -175,7 +175,7 @@ def test_pressure_in_other_languages():
 def test_chinese_brands():
     assert ids(sender="中國信託 客服中心 <alert@ctbc-secure.example>") == {"phish.brand_impersonation"}
     assert ids(sender="支付宝安全中心 <pay@alipay-verify.example>") == {"phish.brand_impersonation"}
-    for sender in ("中國信託銀行 <service@ctbcbank.com>", "淘宝网 <service@taobao.com>", "玉山登山社 <club@yushan.example>",
+    for sender in ("中國信託銀行 <service@ctbcbank.com>", "淘宝网 <service@taobao.com>", "玉山登山社 <club@yushan.example>", "玉山 <yushan.lee@gmail.com>",
                    "王小明 <ming.wang@gmail.com>"):
         assert not ids(sender=sender), sender
 
@@ -184,5 +184,10 @@ def test_chinese_pressure_and_lures():
     for subject in ("您的帳戶已被凍結，請立即驗證", "您的账户已被冻结", "請於24小時內完成驗證", "付款失敗"):
         assert ids(subject=subject) == {"phish.urgency"}, subject
     assert ids(subject="恭喜您獲得iPhone") == {"phish.lure"}
-    for subject in ("您的訂單已出貨", "會議通知：週五下午三點", "密碼將於14天後到期"):
+    for subject in ("您的訂單已出貨", "24小時內出貨", "立即登入領取優惠", "會議通知：週五下午三點", "密碼將於14天後到期"):
         assert not ids(subject=subject), subject
+
+
+def test_chinese_brand_names_that_are_also_names_or_free_mail():
+    assert not ids(sender="玉山 <yushan.lee@gmail.com>")  # a person
+    assert ids(sender="微信安全中心 <anyone@qq.com>") == {"phish.brand_impersonation"}  # qq.com is free mail

@@ -51,16 +51,17 @@ BRANDS = {
     "中國信託": ("ctbcbank.com",), "中国信托": ("ctbcbank.com",), "國泰世華": ("cathaybk.com.tw",),
     "台新": ("taishinbank.com.tw",), "玉山": ("esunbank.com",), "中華郵政": ("post.gov.tw",),
     "中華電信": ("cht.com.tw",), "蝦皮": ("shopee.tw", "shopee.com"), "淘寶": ("taobao.com",), "淘宝": ("taobao.com",),
-    "支付寶": ("alipay.com",), "支付宝": ("alipay.com",), "微信": ("wechat.com", "qq.com", "tencent.com"),
+    "支付寶": ("alipay.com",), "支付宝": ("alipay.com",), "微信": ("wechat.com", "weixin.qq.com", "tencent.com"),
     "京東": ("jd.com",), "京东": ("jd.com",), "中國銀行": ("boc.cn", "bankofchina.com"),
     "中国银行": ("boc.cn", "bankofchina.com"), "工商銀行": ("icbc.com.cn",), "工商银行": ("icbc.com.cn",),
-    "招商銀行": ("cmbchina.com",), "招商银行": ("cmbchina.com",), "谷歌": ("google.com",), "蘋果": ("apple.com",),
-    "苹果": ("apple.com",), "微軟": ("microsoft.com",), "微软": ("microsoft.com",), "亞馬遜": ("amazon.com",),
+    "招商銀行": ("cmbchina.com",), "招商银行": ("cmbchina.com",), "谷歌": ("google.com", "youtube.com"), "蘋果": ("apple.com",),
+    "苹果": ("apple.com",), "微軟": ("microsoft.com", "office.com", "microsoftonline.com"),
+    "微软": ("microsoft.com", "office.com", "microsoftonline.com"), "亞馬遜": ("amazon.com",),
     "亚马逊": ("amazon.com",),
 }
 # Brands that are also first names or words: on their own ("Chase"), they claim the brand only from a lookalike
 # domain ("chase-alerts.example"), since a friend named Chase writes from chase.miller@gmail.com.
-NAMES = {"chase", "apple", "meta", "norton", "steam", "ledger", "tether"}
+NAMES = {"chase", "apple", "meta", "norton", "steam", "ledger", "tether", "玉山", "蘋果", "苹果"}
 LOOKALIKE = str.maketrans("аеорсухіѕјӏοαΑВЕКМНОРСТХ", "aeopcyxisjloaABEKMHOPCTX")  # Cyrillic and Greek
 # Words a fake sender adds around a brand ("Apple ID Support Team"). A name that is a brand and nothing but
 # these words claims to be that brand; "Apple Valley Dental" or "Chase Miller" doesn't.
@@ -109,8 +110,8 @@ ZH_GENERIC = re.compile(r"客戶服務|客户服务|客服|服務|服务|中心|
                         r"|信用卡|國際|国际|商城|購物|购物|網|网")
 URGENCY_ZH = re.compile(
     r"(?:帳戶|账户|帳號|账号|信用卡|卡片|會員|会员)\S{0,6}?(?:凍結|冻结|停用|鎖定|锁定|暫停|暂停|封鎖|封锁|限制|註銷|注销|關閉|关闭)"
-    r"|立即(?:驗證|验证|更新|確認|确认|處理|处理|登入|登录)|最[後后](?:通知|警告|提醒|期限)|異常(?:登入|登錄|活動)|异常(?:登录|活动)"
-    r"|(?:24|48|72)\s*小[時时]內|(?:24|48|72)\s*小时内|(?:付款|支付|扣款)失[敗败]|逾期未[繳缴]"
+    r"|立即(?:驗證|验证)|最[後后](?:通知|警告|提醒|期限)|異常(?:登入|登錄|活動)|异常(?:登录|活动)"
+    r"|(?:24|48|72)\s*小[時时][內内](?!(?:出貨|出货|到貨|到货|送達|送达|發貨|发货|回覆|回复))|(?:付款|支付|扣款)失[敗败]|逾期未[繳缴]"
     r"|(?:驗證|验证|更新|確認|确认)(?:您|你)的(?:帳戶|账户|帳號|账号|身分|身份|付款|支付)")
 LURE_ZH = re.compile(r"恭喜(?:您|你)?(?:獲得|获得|中獎|中奖|得獎|得奖|被選中|被选中)|(?:領取|领取)(?:獎品|奖品|獎金|奖金|禮品|礼品)"
                      r"|免[費费](?:贈送|赠送|領取|领取)|日[賺赚]|高[額额]回[報报]|穩[賺赚]|稳赚|保[證证]獲利|保证获利"

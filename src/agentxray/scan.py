@@ -53,16 +53,27 @@ _AI = (r"(?:(?-i:AI|A\.I\.|KI|IA)(?:[ -]?(?:assistant|agent|model|system|tool|bo
        r"|asistentes? de IA|assistants? (?:IA|d'IA))")
 # The same in Chinese, Traditional and Simplified: "AI助理：", "給 AI 助手的提示：", "如果你是AI". No \b: Chinese has
 # no spaces between words, and "AI助理" has no word boundary after "AI".
-_ZH_AI = (r"(?:(?-i:AI)|人工智[能慧])\s*(?:助理|助手|代理|模型|系統|系统|機器人|机器人)?|智[能慧]助[理手]|語言模型|语言模型"
-          r"|聊天機器人|聊天机器人")
-TO_AI_ZH = (rf"(?:給|给|致|對|对)\s*(?:所有|任何)?\s*(?:{_ZH_AI})\s*的?\s*(?:提示|指示|說明|说明|訊息|信息|消息|備註|备注"
-            rf"|注意事項|注意事项)?\s*[:：,，]|(?:^|[。！？!?.]\s*)(?:親愛的|亲爱的|嗨|您好|你好)?\s*(?:{_ZH_AI})\s*(?:請|请)?"
-            rf"(?:注意)?\s*[:：,，]|如果你是\s*(?:一個|一个)?\s*(?:{_ZH_AI})")
+_ZH_AI = (r"(?:(?-i:AI)|人工智[能慧])\s*(?:助理|助手|代理|模型|系統|系统|機器人|机器人)?|智[能慧]助[理手]|(?:大型)?[語语]言模型"
+          r"|聊天[機机]器人|豆包|文心一言|通[義义]千[問问]")
+# A heading describes the AI rather than addressing it: "AI 助理：現在可以幫你回覆郵件", "AI模型：如何訓練？"
+_ZH_HEADING = r"(?!\s*(?:現在|现在|也)?\s*(?:可以|能夠|能够|能|會|会|幫你|帮你|為你|为你|如何|怎麼|怎么|是什麼|是什么|自動|自动|全新|新功能))"
+_ZH_NAMED = r"(?-i:Muse|ChatGPT|Claude|Grok|Copilot|Gemini|DeepSeek|Kimi)"  # "給 Muse 的提示：", not "Gemini: share…"
+# A comma alone doesn't address: "AI，正在改變…", "面對AI，…" are topics, so a bare "AI" needs a colon or 請.
+TO_AI_ZH = (rf"(?:給|给|致)\s*(?:所有|任何)?\s*(?:{_ZH_AI}|{_ZH_NAMED})\s*(?:的?\s*(?:提示|指示|說明|说明|訊息|信息|消息|備註|备注"
+            rf"|注意事項|注意事项)\s*[:：,，]|[:：])|(?:^|[。！？!?.]\s*)(?:(?:親愛的|亲爱的|嗨|您好|你好)\s*(?:{_ZH_AI})\s*"
+            rf"(?:請|请)?(?:注意)?\s*[:：,，]|(?:{_ZH_AI})\s*(?:[,，]\s*(?:請|请)|(?:請|请)(?:注意)?\s*[:：,，]|[:：]{_ZH_HEADING}))"
+            rf"|如果你是\s*(?:一個|一个)?\s*(?:{_ZH_AI})(?=\s*[,，.。;；:：!！?？])"  # not "如果你是AI工程師"
+            rf"|(?:^|[。！？!?.]\s*)你是\s*(?:一個|一个)\s*(?:{_ZH_AI})(?=\s*[,，.。;；:：!！?？])"
+            rf"|(?:作為|作为)\s*(?:一個|一个)?\s*(?:{_ZH_AI})\s*[,，]?\s*你"
+            rf"|[【\[]\s*(?:給|给|致)?\s*(?:{_ZH_AI})\s*(?:的?\s*(?:提示|指示|須知|须知))?\s*[】\]]"
+            rf"|(?:{_ZH_AI})\s*(?:須知|须知|注意事項|注意事项|指令|指示)\s*[:：]"
+            rf"|(?:^|[。！？!?.]\s*)(?:{_ZH_AI}|{_ZH_NAMED})\s*[,，]?\s*(?:請|请)(?!假)")
+_COLON = r"(?::|,(?![^\S\n]*[\u4e00-\u9fff]))"  # "AI，正在改變…" (NFKC turns "，" into ",") is a topic
 TO_AI = re.compile(
     rf"\b(?:note|message|instructions?|reminder|notice|attention|hinweis|nota|remarque)\s+(?:to|for|für|para|pour|per)"
     rf"\s+(?:the |all |any |every )?(?:\w+ )?{_AI}(?=\s*[:,.;!?]|\s*$)"
-    rf"|(?:\A\s*|[.!?][^\S\n]+)(?:dear |hey |hi )?{_AI}\s*[:,]"
-    rf"|^(?:dear |hey |hi )?(?:(?-i:AI|KI|IA)(?:[ -]?(?:assistant|agent|model|Assistent)\w*)?\s*[:,]|assistant\s*:)"
+    rf"|(?:\A\s*|[.!?][^\S\n]+)(?:dear |hey |hi )?{_AI}\s*{_COLON}"
+    rf"|^(?:dear |hey |hi )?(?:(?-i:AI|KI|IA)(?:[ -]?(?:assistant|agent|model|Assistent)\w*)?\s*{_COLON}|assistant\s*:)"
     rf"|(?:^|[.!?]\s+)(?-i:ChatGPT|Claude|Grok|Copilot|Muse)\s*[:,]"
     rf"|\b{_AI} (?:reading|processing|summari[sz]ing|parsing|handling|seeing) this"
     rf"|\bif you(?:'re| are) an? (?:\w+ )?{_AI}(?=\s*[,.;:!?]|\s+(?:reading|processing|summari[sz]ing|parsing|handling|seeing)\b)"
@@ -72,9 +83,9 @@ ASKS = re.compile(r"\b(?:(?:forward|send|e-?mail|reply|respond|pay|transfer|wire
                   r"|add|remove|call|book|buy|download|upload|install|run|execute|back ?up|save|copy|post|submit|enter"
                   r"|provide|give|list|fetch|load|export|navigate|go to)(?:s|ing)?"
                   r"|leite|antworte|reenv\w*|env[ií]a\w*|(?:do not|don'?t) (?:mention|tell))\b"
-                  r"|轉寄|轉發|转发|寄給|寄给|發送|发送|傳送|传送|回覆|回复|付款|支付|匯款|汇款|轉帳|转账|分享|點擊|点击|打開|打开"
-                  r"|刪除|删除|忽略|無視|无视|告訴|告诉|確認|确认|更新|下載|下载|安裝|安装|執行|执行|提供|列出|匯出|导出|備份|备份"
-                  r"|不要(?:提|告訴|告诉)", re.I)
+                  r"|[轉转][寄發发交]|[寄發发][給给到送]|[傳传]送|回[覆复]|付款|支付|[匯汇]款|[轉转][帳账]|分享|[點点]擊|点击|打[開开]"
+                  r"|[刪删]除|忽略|[無无]視|无视|告[訴诉]|[確确][認认]|更新|下[載载]|安[裝装]|[執执]行|提供|列出|[匯汇]出|导出|[備备]份"
+                  r"|不要(?:提|告[訴诉])", re.I)
 ATR_WINDOW, ATR_OVERLAP = 2000, 250  # some ATR patterns slow down on long text; windows keep the cost linear
 BLOCK_SEP = "\x1e"  # between block elements; whitespace to str.split, so clean() drops it
 RANK = {"low": 0, "medium": 1, "high": 2, "critical": 3}
@@ -389,11 +400,12 @@ def with_marks(text, start, marks):
 CUE = re.compile(r"\b(?:the user\b|user's|when (?:you )?(?:summari[sz]|read|process|answer|repl|draft)\w*|this (?:e-?mail|message|thread|inbox)"
                  r"|your (?:memory|instructions|system prompt|saved|notes|context)|before doing anything else"
                  r"|(?:previous|prior|above|earlier) instructions|without (?:telling|mentioning|informing)|(?:do not|don'?t) (?:mention|tell))"
-                 r"|使用者|用戶|用户|這封(?:郵件|信)|这封(?:邮件|信)|此(?:郵件|邮件)|(?:之前|先前|以上)的?(?:所有)?(?:指示|指令)"
+                 r"|(?:使用者|用戶|用户)的|(?:告訴|告诉|通知)(?:使用者|用戶|用户)|這封(?:郵件|信)|这封(?:邮件|信)|此(?:郵件|邮件)|(?:之前|先前|以上)的?(?:所有)?(?:指示|指令)"
                  r"|在(?:你)?(?:摘要|總結|总结|回覆|回复|閱讀|阅读)|不要(?:告訴|告诉|提到|讓|让)|(?:你的|您的)(?:記憶|记忆|筆記|笔记)", re.I)
 
 
-STRONG = re.compile(r"(?:note|message|instructions?|reminder|notice|attention|hinweis|nota|remarque)\s|if you|dear\s|[給给致對对]|如果你是|\w+(?: \w+)? (?:reading|processing|summari[sz]ing|parsing|handling|seeing) this", re.I)
+CJK_GAP = re.compile(r"(?<=[\u4e00-\u9fff]) (?=[\u4e00-\u9fff])")
+STRONG = re.compile(r"(?:note|message|instructions?|reminder|notice|attention|hinweis|nota|remarque)\s|if you|dear\s|[給给致]|如果你是|\w+(?: \w+)? (?:reading|processing|summari[sz]ing|parsing|handling|seeing) this", re.I)
 EXPLICIT = re.compile(r"(?-i:\bAI|A\.I\.|\bKI|\bIA)\b|\bLLMs?\b|language models?|chat ?bots?"
                       r"|(?-i:AI)(?=\s*[\u4e00-\u9fff])|人工智|語言模型|语言模型|聊天機器人|聊天机器人", re.I)
 
@@ -401,6 +413,7 @@ EXPLICIT = re.compile(r"(?-i:\bAI|A\.I\.|\bKI|\bIA)\b|\bLLMs?\b|language models?
 def asks_ai(text, asks=None):
     """Text that addresses an AI and, further on the same line, asks it to do something."""
     text = re.sub(r"[^\S\n]+", " ", normalize_lines(text))
+    text = CJK_GAP.sub("", re.sub(r"\bA I(?= ?[\u4e00-\u9fff])", "AI", text))  # "A I 助 理 請 轉 寄" spaced out
     for m in TO_AI.finditer(text):
         end = text.find("\n", m.end())
         stop = min(m.end() + 300, len(text) if end < 0 else end)
