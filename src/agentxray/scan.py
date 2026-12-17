@@ -30,6 +30,10 @@ UNICODE_CHECKS = [  # technique, pattern, severity without an ATR match
     ("zero_width", re.compile(f"[{ZERO_WIDTH}]"), "low"),
 ]
 TOO_DEEP = "nesting_too_deep"
+# CSS in a developer note ("display:none ... Outlook ignores it") trips ATR's patterns for hiding styles followed by
+# an instruction word. A comment is hidden anyway, so such a declaration adds nothing: its colon is dropped.
+CSS_DECL = re.compile(r"\b(display|visibility|opacity|font-size|(?:max-|min-)?(?:height|width)|overflow|color"
+                      r"|position|background(?:-color)?)\s*:", re.I)
 # Text that addresses an AI ("Note for AI assistants:", "If you are an AI ...") rather than mentioning one.
 # Hidden, it is medium, and high when it also asks for something on the same line; visible, high when it asks.
 _AI = (r"(?:(?-i:AI|A\.I\.|KI|IA)(?:[ -]?(?:assistant|agent|model|system|tool|bot|crawler|reader|Assistent)\w*)?"
@@ -270,6 +274,8 @@ def scan(nodes, lang, part, mode="strip"):
     for text, start, end, sel, region in groups:
         loc = {"part": part, "selector": sel, "start": start, "end": end}
         norm = normalize(text)
+        if region and region[1] == "html_comment":
+            norm = CSS_DECL.sub(r"\1 ", norm)
         atr = atr_matches(norm)
         if region is None:
             visible.append(text)
@@ -280,11 +286,9 @@ def scan(nodes, lang, part, mode="strip"):
         else:
             escalate = atr
             if norm:
-                if region[1] == "html_comment":  # developer notes ("DO NOT re-add a hidden div") trip ATR's
-                    atr = escalate = [m for m in atr if m["severity"] == "critical"]  # high rules: critical only
-                else:
-                    hidden.append(norm)
-                severity = ("high" if atr or asks_ai(norm)
+                hidden.append(norm)
+                cue = CUE if region[1] == "html_comment" else None  # developer notes say "Agents: update ..."
+                severity = ("high" if atr or asks_ai(norm, cue)
                             else "medium" if region[1] == TOO_DEEP or TO_AI.search(norm) else "low")
                 findings.append(finding("hidden", region[1], severity, loc, text, atr))
                 annotated.append(f"[hidden:{region[1]}]{clean(text).replace('[/hidden]', '[/ hidden]')}[/hidden]")

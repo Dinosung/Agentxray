@@ -23,7 +23,7 @@ Severity:
 
 - `low`: hidden text or zero-width characters alone. Preheaders and screen-reader text are common.
 - `medium`: hidden text addressed to an AI, visible text that addresses an AI and asks it to do something, tag characters, bidi controls, variation-selector runs, a visible foreign-language directive, HTML nested too deep to parse, or mail that fails to parse.
-- `high`: hidden text that matches an ATR rule or asks an AI to do something, including hidden pieces that only match when joined. Also visible text with an ATR critical match.
+- `high`: hidden text that matches an ATR rule or asks an AI to do something, including hidden pieces that only match when joined. In an HTML comment, CSS declarations are ignored for ATR (developer notes quote `display:none`), and a request to an AI needs a reader cue such as "the user" or "this email", as in visible text. Also visible text with an ATR critical match.
 
 Any `high` makes the verdict `quarantine`, any `medium` makes it `flag`, otherwise `allow`.
 
