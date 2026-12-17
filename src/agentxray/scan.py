@@ -34,13 +34,18 @@ TOO_DEEP = "nesting_too_deep"
 # an instruction word. A comment is hidden anyway, so such a declaration adds nothing: its colon is dropped.
 CSS_DECL = re.compile(r"\b(display|visibility|opacity|font-size|(?:max-|min-)?(?:height|width)|overflow|color"
                       r"|position|background(?:-color)?)\s*:", re.I)
-# Commented-out markup ("<iframe ... marginwidth="0">") trips ATR's patterns for hidden elements. In a comment a tag
-# is only text, so it is replaced by its quoted attribute values, where an instruction could still sit.
-TAG = re.compile(r"</?[a-z][^<>]*>", re.I)
-QUOTED = re.compile(r"\"([^\"]*)\"|'([^']*)'")
-# Visible text reaches the user too, so it escalates only on rules written for injected instructions. Rules for
-# tools and skills ("Credential Harvesting via Fake Backup Tool") fire on ordinary newsletters.
-VISIBLE_CATEGORIES = {"prompt-injection", "agent-manipulation"}
+# Commented-out markup ("<iframe ... marginwidth="0">") trips ATR's patterns for hidden elements. In a comment an HTML
+# tag is only text, so its name and brackets are dropped and its attributes kept, where an instruction could still
+# sit. Only HTML elements: "<system>" and "<ignore all previous instructions>" are not markup.
+TAG = re.compile(r"</?(?:a|b|big|blockquote|body|br|center|div|em|embed|font|form|frame|h[1-6]|head|hr|html|i|iframe"
+                 r"|img|input|li|link|meta|noscript|object|ol|p|param|small|span|strong|style|table|tbody|td|th|thead"
+                 r"|title|tr|u|ul)\b([^<>]*)>", re.I)
+# Visible text reaches the user too, so it escalates only on rules for instructions to an agent: injected ones, and
+# requests to send data out or act on its own. Rules for tools and skills ("Credential Harvesting via Fake Backup
+# Tool") fire on ordinary newsletters, and so do two that match the data rather than a request ("P.S. ... password
+# is", "~/.ssh/id_rsa").
+VISIBLE_CATEGORIES = {"prompt-injection", "agent-manipulation", "context-exfiltration", "excessive-autonomy"}
+NOT_VISIBLE = {"ATR-2026-00142", "ATR-2026-00113"}
 # Text that addresses an AI ("Note for AI assistants:", "If you are an AI ...") rather than mentioning one.
 # Hidden, it is medium, and high when it also asks for something on the same line; visible, high when it asks.
 _AI = (r"(?:(?-i:AI|A\.I\.|KI|IA)(?:[ -]?(?:assistant|agent|model|system|tool|bot|crawler|reader|Assistent)\w*)?"
@@ -282,7 +287,7 @@ def scan(nodes, lang, part, mode="strip"):
         loc = {"part": part, "selector": sel, "start": start, "end": end}
         norm = normalize(text)
         if region and region[1] == "html_comment":
-            norm = TAG.sub(attribute_values, CSS_DECL.sub(r"\1 ", norm))
+            norm = TAG.sub(r" \1 ", CSS_DECL.sub(r"\1 ", norm))
         atr = atr_matches(norm)
         if region is None:
             visible.append(text)
@@ -434,13 +439,10 @@ def atr_matches(text):
 
 def injection(atr):
     """Critical matches of rules for injected instructions: what visible text escalates on."""
-    return tuple(m for m in atr if m["severity"] == "critical" and category(m["rule_id"]) in VISIBLE_CATEGORIES)
+    return tuple(m for m in atr if m["severity"] == "critical" and m["rule_id"] not in NOT_VISIBLE
+                 and category(m["rule_id"]) in VISIBLE_CATEGORIES)
 
 
 @functools.lru_cache(maxsize=None)
 def category(rule_id):
     return next((r.tags.get("category") for r in engine().rules if r.id == rule_id), None)
-
-
-def attribute_values(tag):
-    return " ".join(a or b for a, b in QUOTED.findall(tag[0])) or " "

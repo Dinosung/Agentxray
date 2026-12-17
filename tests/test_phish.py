@@ -149,7 +149,8 @@ def test_a_domain_no_mail_comes_from(sender):
 
 
 def test_real_domains_are_possible():
-    for sender in ("Ana <ana@correios.com.br>", "Bo <bo@xn--bcher-kva.example>", "Li <li@mail.co.uk>", "Jo <jo@m\u00fcnchen.de>"):
+    for sender in ("Ana <ana@correios.com.br>", "Bo <bo@xn--bcher-kva.example>", "Li <li@mail.co.uk>", "Jo <jo@m\u00fcnchen.de>",
+                   "MAILER-DAEMON", "Jane Doe"):
         assert "phish.impossible_domain" not in ids(sender=sender)
 
 
@@ -158,11 +159,14 @@ def test_trademark_signs_and_accents_do_not_hide_a_brand():
     assert ids(sender="Suporte T\u00e9cnico Ledger <a@b.example>") == {"phish.brand_impersonation"}
     assert ids(sender="Trust Wallet <claudia@techtolife.example>") == {"phish.brand_impersonation"}
     assert not ids(sender="Ledger Team <hello@ledger.com>")
+    assert ids(sender="Booking.com <service@stays.example>") == {"phish.brand_impersonation"}
+    assert not ids(sender="Booking Team <bookings@harbourdental.example>")  # a word, not only a brand
 
 
 def test_pressure_in_other_languages():
-    assert ids(subject="Sua CNH foi bloqueada") == ids(subject="Votre compte a \u00e9t\u00e9 suspendu")
-    for subject in ("Sua conta foi bloqueada", "Letzte Erinnerung: Ihr Konto", "Ihr Konto wurde gesperrt",
+    for subject in ("Sua CNH foi bloqueada", "Votre compte a \u00e9t\u00e9 suspendu", "Sua conta foi bloqueada", "Letzte Erinnerung: Ihr Konto", "Ihr Konto wurde gesperrt",
                     "Acci\u00f3n requerida: verifique su cuenta", "Veuillez confirmer vos informations"):
         assert ids(subject=subject) == {"phish.urgency"}, subject
     assert ids(subject="Parab\u00e9ns! Voc\u00ea ganhou") == {"phish.lure"}
+    for subject in ("Jetzt kostenlos testen", "Felicidades en tu cumplea\u00f1os", "Best\u00e4tigen Sie Ihre Teilnahme"):
+        assert not ids(subject=subject), subject

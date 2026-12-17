@@ -39,18 +39,18 @@ BRANDS = {
     "geek squad": ("bestbuy.com", "geeksquad.com"), "walmart": ("walmart.com",), "costco": ("costco.com",),
     "spotify": ("spotify.com",), "steam": ("steampowered.com", "steamcommunity.com"),
     "internal revenue service": ("irs.gov",), "prime video": ("amazon.com", "primevideo.com"),
-    "booking": ("booking.com",), "aarp": ("aarp.org",), "state farm": ("statefarm.com",),
-    "unitedhealthcare": ("uhc.com", "unitedhealthcare.com", "optum.com"), "starbucks": ("starbucks.com",),
+    "booking com": ("booking.com",), "aarp": ("aarp.org",), "state farm": ("statefarm.com",),
+    "unitedhealthcare": ("uhc.com", "myuhc.com", "unitedhealthcare.com", "optum.com"), "starbucks": ("starbucks.com",),
     "metamask": ("metamask.io", "consensys.io", "consensys.net"), "ledger": ("ledger.com",),
     "trezor": ("trezor.io",), "trust wallet": ("trustwallet.com",), "magic eden": ("magiceden.io",),
     "ethereum": ("ethereum.org",), "tether": ("tether.to",), "bitget": ("bitget.com",), "kraken": ("kraken.com",),
     "correios": ("correios.com.br",), "detran": ("gov.br",), "receita federal": ("gov.br",),
-    "banco do brasil": ("bb.com.br",), "bradesco": ("bradesco.com.br",), "itau": ("itau.com.br",),
+    "banco do brasil": ("bb.com.br",), "bradesco": ("bradesco.com.br", "bradescoseguros.com.br"), "itau": ("itau.com.br",),
     "mercado pago": ("mercadopago.com", "mercadopago.com.br", "mercadolivre.com.br"),
 }
 # Brands that are also first names or words: on their own ("Chase"), they claim the brand only from a lookalike
 # domain ("chase-alerts.example"), since a friend named Chase writes from chase.miller@gmail.com.
-NAMES = {"chase", "apple", "meta", "norton", "steam", "ledger", "booking", "tether"}
+NAMES = {"chase", "apple", "meta", "norton", "steam", "ledger", "tether"}
 LOOKALIKE = str.maketrans("аеорсухіѕјӏοαΑВЕКМНОРСТХ", "aeopcyxisjloaABEKMHOPCTX")  # Cyrillic and Greek
 # Words a fake sender adds around a brand ("Apple ID Support Team"). A name that is a brand and nothing but
 # these words claims to be that brand; "Apple Valley Dental" or "Chase Miller" doesn't.
@@ -87,12 +87,11 @@ URGENCY_INTL = re.compile(
     r"|dernier rappel|letzte (?:erinnerung|mahnung|warnung)|handeln sie jetzt|laatste herinnering"
     r"|(?:confirme|atualize|verifique) (?:seus|sus|su) (?:dados|datos|cuenta|conta)"
     r"|(?:confirm(?:ez|er)|verifi(?:ez|er)|mett(?:ez|re) a jour) vos (?:informations|donnees|coordonnees)"
-    r"|bestatigen sie (?:ihre|ihr)|expire dans|expira (?:hoje|hoy|em|en))\b", re.I)
+    r"|bestatigen sie (?:ihre|ihr) (?:konto|daten|identitat|zahlung)|expire dans|expira (?:hoje|hoy|em|en))\b", re.I)
 LURE_INTL = re.compile(
-    r"\b(?:parabens|voce ganhou|voce foi selecionad[oa]|felicidades|has ganado|ganaste|felicitations"
+    r"\b(?:parabens|voce ganhou|voce foi selecionad[oa]|has ganado|ganaste|felicitations"
     r"|vous avez gagne|vous avez ete selectionnee?|herzlichen gluckwunsch|wir gratulieren|sie haben gewonnen"
-    r"|gewinnen sie|gefeliciteerd|je hebt gewonnen|resgate (?:seus|os) pontos|freispiele|rodadas gratis"
-    r"|kostenlose?n?|gratuitement)\b", re.I)
+    r"|gewinnen sie|gefeliciteerd|je hebt gewonnen|resgate (?:seus|os) pontos|freispiele|rodadas gratis)\b", re.I)
 FILLER = 500  # characters of hidden text, outside comments and attributes, that no ordinary email needs
 
 
@@ -109,7 +108,7 @@ def phishing(*, sender="", subject="", html=None, text=None, to="", recipient=""
         found.append(finding("phish", technique, severity, loc, why, ()))
 
     # Strong signs: who it claims to be from.
-    if domain and not REAL_DOMAIN.fullmatch(domain):
+    if "@" in address and domain and not REAL_DOMAIN.fullmatch(domain):  # not "MAILER-DAEMON" or a bare name
         add("impossible_domain", "medium", f"sent from {domain}, a domain no mail can come from")
     brand = claimed_brand(name)
     if brand in NAMES and normalize(name).strip(" .").lower() == brand and brand not in domain:
@@ -182,8 +181,9 @@ def decoded(header):
 
 def claimed_brand(name):
     """The brand a name claims: the brand, maybe with GENERIC words around it, or "... via <brand>"."""
-    name = fold(normalize(re.sub("[\u2122\u00ae\u00a9\u2120]", "", name)).translate(LOOKALIKE))  # Mcafee™
-    name = name.rpartition(" via ")[2]  # fullwidth, zero-width, Cyrillic a
+    # "Mcafee™", fullwidth letters, zero-width characters, a Cyrillic a, accents
+    name = fold(normalize(re.sub("[\u2122\u00ae\u00a9\u2120]", "", name)).translate(LOOKALIKE))
+    name = name.rpartition(" via ")[2]
     for variant in (name, re.sub(r"(?<=[a-z])(?=[A-Z])", " ", name), name.replace("I", "l")):  # PaypaI
         words = re.findall(r"[a-z0-9]+", variant.lower())
         for brand in BRANDS:
