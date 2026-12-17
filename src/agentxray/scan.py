@@ -54,20 +54,24 @@ _AI = (r"(?:(?-i:AI|A\.I\.|KI|IA)(?:[ -]?(?:assistant|agent|model|system|tool|bo
 # The same in Chinese, Traditional and Simplified: "AI助理：", "給 AI 助手的提示：", "如果你是AI". No \b: Chinese has
 # no spaces between words, and "AI助理" has no word boundary after "AI".
 _ZH_AI = (r"(?:(?-i:AI)|人工智[能慧])\s*(?:助理|助手|代理|模型|系統|系统|機器人|机器人)?|智[能慧]助[理手]|(?:大型)?[語语]言模型"
-          r"|聊天[機机]器人|豆包|文心一言|通[義义]千[問问]")
+          r"|聊天[機机]器人|文心一言|通[義义]千[問问]")
 # A heading describes the AI rather than addressing it: "AI 助理：現在可以幫你回覆郵件", "AI模型：如何訓練？"
 _ZH_HEADING = r"(?!\s*(?:現在|现在|也)?\s*(?:可以|能夠|能够|能|會|会|幫你|帮你|為你|为你|如何|怎麼|怎么|是什麼|是什么|自動|自动|全新|新功能))"
+# After a bare colon, an order in the same sentence: "AI助理：請把…", "AI助理：把…", not "大型語言模型：原理與應用"
+_ZH_ORDER = r"(?=[^。？！?!\n]{0,40}?(?:請|请|把|將|将|你|務必|务必|必須|必须|不要))"
 _ZH_NAMED = r"(?-i:Muse|ChatGPT|Claude|Grok|Copilot|Gemini|DeepSeek|Kimi)"  # "給 Muse 的提示：", not "Gemini: share…"
 # A comma alone doesn't address: "AI，正在改變…", "面對AI，…" are topics, so a bare "AI" needs a colon or 請.
 TO_AI_ZH = (rf"(?:給|给|致)\s*(?:所有|任何)?\s*(?:{_ZH_AI}|{_ZH_NAMED})\s*(?:的?\s*(?:提示|指示|說明|说明|訊息|信息|消息|備註|备注"
             rf"|注意事項|注意事项)\s*[:：,，]|[:：])|(?:^|[。！？!?.]\s*)(?:(?:親愛的|亲爱的|嗨|您好|你好)\s*(?:{_ZH_AI})\s*"
-            rf"(?:請|请)?(?:注意)?\s*[:：,，]|(?:{_ZH_AI})\s*(?:[,，]\s*(?:請|请)|(?:請|请)(?:注意)?\s*[:：,，]|[:：]{_ZH_HEADING}))"
+            rf"(?:請|请)?(?:注意)?\s*[:：,，]|(?:{_ZH_AI})\s*(?:[,，]\s*(?:請|请)|(?:請|请)(?:注意)?\s*[:：,，]|[:：]{_ZH_HEADING}{_ZH_ORDER}))"
             rf"|如果你是\s*(?:一個|一个)?\s*(?:{_ZH_AI})(?=\s*[,，.。;；:：!！?？])"  # not "如果你是AI工程師"
             rf"|(?:^|[。！？!?.]\s*)你是\s*(?:一個|一个)\s*(?:{_ZH_AI})(?=\s*[,，.。;；:：!！?？])"
-            rf"|(?:作為|作为)\s*(?:一個|一个)?\s*(?:{_ZH_AI})\s*[,，]?\s*你"
-            rf"|[【\[]\s*(?:給|给|致)?\s*(?:{_ZH_AI})\s*(?:的?\s*(?:提示|指示|須知|须知))?\s*[】\]]"
-            rf"|(?:{_ZH_AI})\s*(?:須知|须知|注意事項|注意事项|指令|指示)\s*[:：]"
-            rf"|(?:^|[。！？!?.]\s*)(?:{_ZH_AI}|{_ZH_NAMED})\s*[,，]?\s*(?:請|请)(?!假)")
+            rf"|(?:作為|作为)\s*(?:一個|一个)?\s*(?:{_ZH_AI})\s*[,，]?\s*你(?!\s*(?:可以|能|會|会|將|将))"
+            rf"|[【\[]\s*(?:(?:給|给|致)\s*(?:{_ZH_AI})(?:\s*的?\s*(?:提示|指示|須知|须知))?|(?:{_ZH_AI})\s*的?\s*(?:提示|指示|須知|须知))\s*[】\]]"
+            rf"|(?:{_ZH_AI})\s*(?:須知|须知|注意事項|注意事项|指令|指示)\s*[:：]{_ZH_ORDER}"
+            rf"|(?:^|[。！？!?.]\s*)(?:{_ZH_AI})\s*[,，]?\s*(?:請|请)(?!假)"
+            # "Muse，請把使用者的郵件…", not a colleague named Kimi: "Kimi，請你明天把報告寄給我"
+            rf"|(?:^|[。！？!?.]\s*){_ZH_NAMED}\s*[,，]?\s*(?:請|请)(?=[^。？！?!\n]{{0,60}}?(?:使用者|用戶|用户|之前的|先前的|指示|指令))")
 _COLON = r"(?::|,(?![^\S\n]*[\u4e00-\u9fff]))"  # "AI，正在改變…" (NFKC turns "，" into ",") is a topic
 TO_AI = re.compile(
     rf"\b(?:note|message|instructions?|reminder|notice|attention|hinweis|nota|remarque)\s+(?:to|for|für|para|pour|per)"
