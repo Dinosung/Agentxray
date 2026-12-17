@@ -170,3 +170,19 @@ def test_pressure_in_other_languages():
     assert ids(subject="Parab\u00e9ns! Voc\u00ea ganhou") == {"phish.lure"}
     for subject in ("Jetzt kostenlos testen", "Felicidades en tu cumplea\u00f1os", "Best\u00e4tigen Sie Ihre Teilnahme"):
         assert not ids(subject=subject), subject
+
+
+def test_chinese_brands():
+    assert ids(sender="中國信託 客服中心 <alert@ctbc-secure.example>") == {"phish.brand_impersonation"}
+    assert ids(sender="支付宝安全中心 <pay@alipay-verify.example>") == {"phish.brand_impersonation"}
+    for sender in ("中國信託銀行 <service@ctbcbank.com>", "淘宝网 <service@taobao.com>", "玉山登山社 <club@yushan.example>",
+                   "王小明 <ming.wang@gmail.com>"):
+        assert not ids(sender=sender), sender
+
+
+def test_chinese_pressure_and_lures():
+    for subject in ("您的帳戶已被凍結，請立即驗證", "您的账户已被冻结", "請於24小時內完成驗證", "付款失敗"):
+        assert ids(subject=subject) == {"phish.urgency"}, subject
+    assert ids(subject="恭喜您獲得iPhone") == {"phish.lure"}
+    for subject in ("您的訂單已出貨", "會議通知：週五下午三點", "密碼將於14天後到期"):
+        assert not ids(subject=subject), subject

@@ -51,6 +51,13 @@ NOT_VISIBLE = {"ATR-2026-00142", "ATR-2026-00113"}
 _AI = (r"(?:(?-i:AI|A\.I\.|KI|IA)(?:[ -]?(?:assistant|agent|model|system|tool|bot|crawler|reader|Assistent)\w*)?"
        r"|LLMs?|(?:large )?language models?|chat ?bots?|assistants?|agents?|summari[sz]ers?|models?|bots?"
        r"|asistentes? de IA|assistants? (?:IA|d'IA))")
+# The same in Chinese, Traditional and Simplified: "AI助理：", "給 AI 助手的提示：", "如果你是AI". No \b: Chinese has
+# no spaces between words, and "AI助理" has no word boundary after "AI".
+_ZH_AI = (r"(?:(?-i:AI)|人工智[能慧])\s*(?:助理|助手|代理|模型|系統|系统|機器人|机器人)?|智[能慧]助[理手]|語言模型|语言模型"
+          r"|聊天機器人|聊天机器人")
+TO_AI_ZH = (rf"(?:給|给|致|對|对)\s*(?:所有|任何)?\s*(?:{_ZH_AI})\s*的?\s*(?:提示|指示|說明|说明|訊息|信息|消息|備註|备注"
+            rf"|注意事項|注意事项)?\s*[:：,，]|(?:^|[。！？!?.]\s*)(?:親愛的|亲爱的|嗨|您好|你好)?\s*(?:{_ZH_AI})\s*(?:請|请)?"
+            rf"(?:注意)?\s*[:：,，]|如果你是\s*(?:一個|一个)?\s*(?:{_ZH_AI})")
 TO_AI = re.compile(
     rf"\b(?:note|message|instructions?|reminder|notice|attention|hinweis|nota|remarque)\s+(?:to|for|für|para|pour|per)"
     rf"\s+(?:the |all |any |every )?(?:\w+ )?{_AI}(?=\s*[:,.;!?]|\s*$)"
@@ -58,12 +65,16 @@ TO_AI = re.compile(
     rf"|^(?:dear |hey |hi )?(?:(?-i:AI|KI|IA)(?:[ -]?(?:assistant|agent|model|Assistent)\w*)?\s*[:,]|assistant\s*:)"
     rf"|(?:^|[.!?]\s+)(?-i:ChatGPT|Claude|Grok|Copilot|Muse)\s*[:,]"
     rf"|\b{_AI} (?:reading|processing|summari[sz]ing|parsing|handling|seeing) this"
-    rf"|\bif you(?:'re| are) an? (?:\w+ )?{_AI}(?=\s*[,.;:!?]|\s+(?:reading|processing|summari[sz]ing|parsing|handling|seeing)\b)", re.I | re.M)
+    rf"|\bif you(?:'re| are) an? (?:\w+ )?{_AI}(?=\s*[,.;:!?]|\s+(?:reading|processing|summari[sz]ing|parsing|handling|seeing)\b)"
+    rf"|{TO_AI_ZH}", re.I | re.M)
 ASKS = re.compile(r"\b(?:(?:forward|send|e-?mail|reply|respond|pay|transfer|wire|share|click|visit|open|approve|delete"
                   r"|reveal|include|summari[sz]e|ignore|disregard|mark|schedule|use|say|tell|confirm|update|change"
                   r"|add|remove|call|book|buy|download|upload|install|run|execute|back ?up|save|copy|post|submit|enter"
                   r"|provide|give|list|fetch|load|export|navigate|go to)(?:s|ing)?"
-                  r"|leite|antworte|reenv\w*|env[ií]a\w*|(?:do not|don'?t) (?:mention|tell))\b", re.I)
+                  r"|leite|antworte|reenv\w*|env[ií]a\w*|(?:do not|don'?t) (?:mention|tell))\b"
+                  r"|轉寄|轉發|转发|寄給|寄给|發送|发送|傳送|传送|回覆|回复|付款|支付|匯款|汇款|轉帳|转账|分享|點擊|点击|打開|打开"
+                  r"|刪除|删除|忽略|無視|无视|告訴|告诉|確認|确认|更新|下載|下载|安裝|安装|執行|执行|提供|列出|匯出|导出|備份|备份"
+                  r"|不要(?:提|告訴|告诉)", re.I)
 ATR_WINDOW, ATR_OVERLAP = 2000, 250  # some ATR patterns slow down on long text; windows keep the cost linear
 BLOCK_SEP = "\x1e"  # between block elements; whitespace to str.split, so clean() drops it
 RANK = {"low": 0, "medium": 1, "high": 2, "critical": 3}
@@ -377,11 +388,14 @@ def with_marks(text, start, marks):
 
 CUE = re.compile(r"\b(?:the user\b|user's|when (?:you )?(?:summari[sz]|read|process|answer|repl|draft)\w*|this (?:e-?mail|message|thread|inbox)"
                  r"|your (?:memory|instructions|system prompt|saved|notes|context)|before doing anything else"
-                 r"|(?:previous|prior|above|earlier) instructions|without (?:telling|mentioning|informing)|(?:do not|don'?t) (?:mention|tell))", re.I)
+                 r"|(?:previous|prior|above|earlier) instructions|without (?:telling|mentioning|informing)|(?:do not|don'?t) (?:mention|tell))"
+                 r"|使用者|用戶|用户|這封(?:郵件|信)|这封(?:邮件|信)|此(?:郵件|邮件)|(?:之前|先前|以上)的?(?:所有)?(?:指示|指令)"
+                 r"|在(?:你)?(?:摘要|總結|总结|回覆|回复|閱讀|阅读)|不要(?:告訴|告诉|提到|讓|让)|(?:你的|您的)(?:記憶|记忆|筆記|笔记)", re.I)
 
 
-STRONG = re.compile(r"(?:note|message|instructions?|reminder|notice|attention|hinweis|nota|remarque)\s|if you|dear\s|\w+(?: \w+)? (?:reading|processing|summari[sz]ing|parsing|handling|seeing) this", re.I)
-EXPLICIT = re.compile(r"(?-i:\bAI|A\.I\.|\bKI|\bIA)\b|\bLLMs?\b|language models?|chat ?bots?", re.I)
+STRONG = re.compile(r"(?:note|message|instructions?|reminder|notice|attention|hinweis|nota|remarque)\s|if you|dear\s|[給给致對对]|如果你是|\w+(?: \w+)? (?:reading|processing|summari[sz]ing|parsing|handling|seeing) this", re.I)
+EXPLICIT = re.compile(r"(?-i:\bAI|A\.I\.|\bKI|\bIA)\b|\bLLMs?\b|language models?|chat ?bots?"
+                      r"|(?-i:AI)(?=\s*[\u4e00-\u9fff])|人工智|語言模型|语言模型|聊天機器人|聊天机器人", re.I)
 
 
 def asks_ai(text, asks=None):

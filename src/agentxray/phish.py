@@ -47,6 +47,16 @@ BRANDS = {
     "correios": ("correios.com.br",), "detran": ("gov.br",), "receita federal": ("gov.br",),
     "banco do brasil": ("bb.com.br",), "bradesco": ("bradesco.com.br", "bradescoseguros.com.br"), "itau": ("itau.com.br",),
     "mercado pago": ("mercadopago.com", "mercadopago.com.br", "mercadolivre.com.br"),
+    # Chinese names, Traditional and Simplified
+    "中國信託": ("ctbcbank.com",), "中国信托": ("ctbcbank.com",), "國泰世華": ("cathaybk.com.tw",),
+    "台新": ("taishinbank.com.tw",), "玉山": ("esunbank.com",), "中華郵政": ("post.gov.tw",),
+    "中華電信": ("cht.com.tw",), "蝦皮": ("shopee.tw", "shopee.com"), "淘寶": ("taobao.com",), "淘宝": ("taobao.com",),
+    "支付寶": ("alipay.com",), "支付宝": ("alipay.com",), "微信": ("wechat.com", "qq.com", "tencent.com"),
+    "京東": ("jd.com",), "京东": ("jd.com",), "中國銀行": ("boc.cn", "bankofchina.com"),
+    "中国银行": ("boc.cn", "bankofchina.com"), "工商銀行": ("icbc.com.cn",), "工商银行": ("icbc.com.cn",),
+    "招商銀行": ("cmbchina.com",), "招商银行": ("cmbchina.com",), "谷歌": ("google.com",), "蘋果": ("apple.com",),
+    "苹果": ("apple.com",), "微軟": ("microsoft.com",), "微软": ("microsoft.com",), "亞馬遜": ("amazon.com",),
+    "亚马逊": ("amazon.com",),
 }
 # Brands that are also first names or words: on their own ("Chase"), they claim the brand only from a lookalike
 # domain ("chase-alerts.example"), since a friend named Chase writes from chase.miller@gmail.com.
@@ -92,6 +102,19 @@ LURE_INTL = re.compile(
     r"\b(?:parabens|voce ganhou|voce foi selecionad[oa]|has ganado|ganaste|felicitations"
     r"|vous avez gagne|vous avez ete selectionnee?|herzlichen gluckwunsch|wir gratulieren|sie haben gewonnen"
     r"|gewinnen sie|gefeliciteerd|je hebt gewonnen|resgate (?:seus|os) pontos|freispiele|rodadas gratis)\b", re.I)
+# Chinese has no spaces, so a Chinese brand claims to be that brand when the rest of the name is these words.
+CJK = re.compile(r"[\u4e00-\u9fff]")
+ZH_GENERIC = re.compile(r"客戶服務|客户服务|客服|服務|服务|中心|通知|安全|團隊|团队|帳戶|账户|帳號|账号|商業銀行|商业银行|銀行"
+                        r"|银行|官方|系統|系统|支付|會員|会员|小組|小组|部門|部门|股份有限公司|有限公司|公司|網路|网络|線上|在线"
+                        r"|信用卡|國際|国际|商城|購物|购物|網|网")
+URGENCY_ZH = re.compile(
+    r"(?:帳戶|账户|帳號|账号|信用卡|卡片|會員|会员)\S{0,6}?(?:凍結|冻结|停用|鎖定|锁定|暫停|暂停|封鎖|封锁|限制|註銷|注销|關閉|关闭)"
+    r"|立即(?:驗證|验证|更新|確認|确认|處理|处理|登入|登录)|最[後后](?:通知|警告|提醒|期限)|異常(?:登入|登錄|活動)|异常(?:登录|活动)"
+    r"|(?:24|48|72)\s*小[時时]內|(?:24|48|72)\s*小时内|(?:付款|支付|扣款)失[敗败]|逾期未[繳缴]"
+    r"|(?:驗證|验证|更新|確認|确认)(?:您|你)的(?:帳戶|账户|帳號|账号|身分|身份|付款|支付)")
+LURE_ZH = re.compile(r"恭喜(?:您|你)?(?:獲得|获得|中獎|中奖|得獎|得奖|被選中|被选中)|(?:領取|领取)(?:獎品|奖品|獎金|奖金|禮品|礼品)"
+                     r"|免[費费](?:贈送|赠送|領取|领取)|日[賺赚]|高[額额]回[報报]|穩[賺赚]|稳赚|保[證证]獲利|保证获利"
+                     r"|投[資资]機會|投资机会|在家工作|輕鬆兼職|轻松兼职")
 FILLER = 500  # characters of hidden text, outside comments and attributes, that no ordinary email needs
 
 
@@ -135,9 +158,9 @@ def phishing(*, sender="", subject="", html=None, text=None, to="", recipient=""
     body = normalize(" ".join(t for t, _, _ in nodes) if html else (text or ""))
     weak = []
     folded = fold(f"{subject}\n{body}")
-    if URGENCY.search(folded) or URGENCY_INTL.search(folded):
+    if URGENCY.search(folded) or URGENCY_INTL.search(folded) or URGENCY_ZH.search(folded):
         weak.append(("urgency", "pressure: an account blocked, a payment failed, act now"))
-    if LURE.search(folded) or LURE_INTL.search(folded):
+    if LURE.search(folded) or LURE_INTL.search(folded) or LURE_ZH.search(folded):
         weak.append(("lure", "a prize, a gift, an easy job or easy money"))
     if hidden_filler(nodes) >= FILLER:
         weak.append(("hidden_filler", "a large block of hidden text, a trick to get past spam filters"))
@@ -191,6 +214,11 @@ def claimed_brand(name):
             for i in range(len(words) - len(b) + 1):
                 if words[i:i + len(b)] == b and all(w in GENERIC for w in words[:i] + words[i + len(b):]):
                     return brand
+    for brand in BRANDS:
+        if CJK.search(brand) and brand in name:  # "中國信託 客服"; not "玉山登山社"
+            rest = ZH_GENERIC.sub("", name.replace(brand, " "))
+            if not CJK.search(rest) and all(w in GENERIC for w in re.findall(r"[a-z0-9]+", rest.lower())):
+                return brand
     return None
 
 

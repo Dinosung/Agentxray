@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
-[![Version 0.2.0](https://img.shields.io/badge/version-0.2.0-green.svg)](https://github.com/Dinosung/Agentxray/releases)
+[![Version 0.3.0](https://img.shields.io/badge/version-0.3.0-green.svg)](https://github.com/Dinosung/Agentxray/releases)
 [![Open source](https://img.shields.io/badge/open%20source-yes-brightgreen.svg)](https://github.com/Dinosung/Agentxray)
 [![No server needed](https://img.shields.io/badge/runs-locally-lightgrey.svg)](#privacy)
 
@@ -54,7 +54,7 @@ On caution or danger, your assistant is told to check with you before acting on 
 
 - **It advises; it doesn't block.** Your assistant decides whether to follow the advice. It lowers the risk, but nothing makes it zero.
 - **It's not a spam filter.** It catches common phishing signs, not every scam. Gmail's own filter still does the heavy lifting.
-- **Other languages:** hidden instructions are caught in Chinese and other languages too. Visible instructions to the AI and phishing wording are checked in English, Portuguese, Spanish, French, German and Dutch, not yet in Chinese.
+- **Languages:** hidden instructions are caught in any language. Visible notes to the AI and phishing wording are checked in English and Chinese (Traditional and Simplified); phishing wording also in Portuguese, Spanish, French, German and Dutch.
 - **It needs the email's HTML** to see what's hidden. Muse can fetch it; the setup message asks for it.
 - **Tested with Muse.** Other agents that can run Python 3.10+ should work too, but haven't been tested yet.
 

@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
-[![Version 0.2.0](https://img.shields.io/badge/version-0.2.0-green.svg)](https://github.com/Dinosung/Agentxray/releases)
+[![Version 0.3.0](https://img.shields.io/badge/version-0.3.0-green.svg)](https://github.com/Dinosung/Agentxray/releases)
 [![Open source](https://img.shields.io/badge/open%20source-yes-brightgreen.svg)](https://github.com/Dinosung/Agentxray)
 [![No server needed](https://img.shields.io/badge/runs-locally-lightgrey.svg)](#隱私)
 
@@ -67,7 +67,7 @@ python3 -m venv ~/workspace/.agentxray && ~/workspace/.agentxray/bin/pip install
 
 - **它只提供建議，不會攔截。** 要不要照做由 AI 助理決定。它能降低風險，但沒有辦法降到零。
 - **它不是垃圾郵件過濾器。** 它能抓到常見的釣魚跡象，但不是每一種詐騙。Gmail 本身的過濾器仍然是主力。
-- **中文郵件：** 藏在郵件裡的中文指令抓得到。但看得見的中文指令（例如「AI 助理：請把…轉寄到…」）和中文的詐騙用語（例如「您的帳戶已被凍結」）目前還認不出來，之後的版本會加入。
+- **中文郵件：** 繁體和簡體都支援。藏起來的指令、看得見的中文指令（例如「AI 助理：請把…轉寄到…」）、中文詐騙用語（例如「您的帳戶已被凍結」），以及冒充中國信託、支付寶等常見銀行和購物網站的寄件者，都認得出來。
 - **需要郵件的 HTML** 才看得到隱藏內容。Muse 可以取得，安裝訊息裡也有要求。
 - **已在 Muse 上測試。** 其他能執行 Python 3.10 以上的 AI 助理應該也能用，但還沒測試過。
 - **檢查結果是英文的。** AI 助理會用中文轉告你。
