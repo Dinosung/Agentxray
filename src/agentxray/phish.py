@@ -10,6 +10,7 @@ not addressed to the user) are low, and two different ones together make a mediu
 """
 
 import re
+import unicodedata
 from email.errors import HeaderParseError
 from email.header import decode_header, make_header
 from email.utils import getaddresses, parseaddr
@@ -37,11 +38,19 @@ BRANDS = {
     "norton": ("norton.com", "nortonlifelock.com", "gen.com"), "mcafee": ("mcafee.com",),
     "geek squad": ("bestbuy.com", "geeksquad.com"), "walmart": ("walmart.com",), "costco": ("costco.com",),
     "spotify": ("spotify.com",), "steam": ("steampowered.com", "steamcommunity.com"),
-    "internal revenue service": ("irs.gov",),
+    "internal revenue service": ("irs.gov",), "prime video": ("amazon.com", "primevideo.com"),
+    "booking": ("booking.com",), "aarp": ("aarp.org",), "state farm": ("statefarm.com",),
+    "unitedhealthcare": ("uhc.com", "unitedhealthcare.com", "optum.com"), "starbucks": ("starbucks.com",),
+    "metamask": ("metamask.io", "consensys.io", "consensys.net"), "ledger": ("ledger.com",),
+    "trezor": ("trezor.io",), "trust wallet": ("trustwallet.com",), "magic eden": ("magiceden.io",),
+    "ethereum": ("ethereum.org",), "tether": ("tether.to",), "bitget": ("bitget.com",), "kraken": ("kraken.com",),
+    "correios": ("correios.com.br",), "detran": ("gov.br",), "receita federal": ("gov.br",),
+    "banco do brasil": ("bb.com.br",), "bradesco": ("bradesco.com.br",), "itau": ("itau.com.br",),
+    "mercado pago": ("mercadopago.com", "mercadopago.com.br", "mercadolivre.com.br"),
 }
 # Brands that are also first names or words: on their own ("Chase"), they claim the brand only from a lookalike
 # domain ("chase-alerts.example"), since a friend named Chase writes from chase.miller@gmail.com.
-NAMES = {"chase", "apple", "meta", "norton", "steam"}
+NAMES = {"chase", "apple", "meta", "norton", "steam", "ledger", "booking", "tether"}
 LOOKALIKE = str.maketrans("аеорсухіѕјӏοαΑВЕКМНОРСТХ", "aeopcyxisjloaABEKMHOPCTX")  # Cyrillic and Greek
 # Words a fake sender adds around a brand ("Apple ID Support Team"). A name that is a brand and nothing but
 # these words claims to be that brand; "Apple Valley Dental" or "Chase Miller" doesn't.
@@ -49,7 +58,8 @@ GENERIC = set("""support team service services security account accounts billing
 helpdesk desk center centre notification notifications alert alerts noreply no reply official id the inc llc
 ltd com mail email online verification verify payment payments pay member members update updates info admin
 department dept prime cloud storage photos drive wallet assistance safety trust jobs careers recruiting
-rewards store shop bank 365 express administration""".split())
+rewards store shop bank 365 express administration app benefits membership program brand engagement gov
+notifica aviso alerta suporte soporte tecnico atendimento kundenservice sicherheit service client""".split())
 # Bare cloud storage serving a web page: a common home for phishing pages, rarely linked by real senders.
 STORAGE = re.compile(r"(?:^|\.)(?:storage\.googleapis\.com|firebasestorage\.googleapis\.com|s3[.-][\w.-]*amazonaws\.com"
                      r"|s3\.amazonaws\.com|blob\.core\.windows\.net|web\.core\.windows\.net|r2\.dev"
@@ -67,6 +77,22 @@ LURE = re.compile(
     r"|unclaimed (?:funds|package|prize)|remote (?:representatives?|position|job|work)|(?:annual )?salary of"
     r"|per (?:week|hour) from home|(?:respond|reply) to this email for (?:more )?details|investment opportunity"
     r"|guaranteed (?:returns?|profit)|crypto(?:currency)? (?:giveaway|profit))\b", re.I)
+# A sender domain no mail can come from: no dot ("@detran"), or characters a domain can't hold ("@x%gov.com").
+REAL_DOMAIN = re.compile(r"(?:[^\W_](?:[\w-]*[^\W_])?\.)+(?:[^\W\d_]{2,63}|xn--[a-z0-9-]+)")  # münchen.de too
+# Pressure and lures in the languages scams come in most, written without accents (text is folded first).
+URGENCY_INTL = re.compile(
+    r"\b(?:(?:conta|cartao|cnh|cpf|cuenta|tarjeta|compte|carte|konto|karte|account|rekening) (?:\w+ ){0,3}"
+    r"(?:bloquead[oa]|suspens[oa]|suspendid[oa]|bloquee?|suspendue?|gesperrt|geblokkeerd|cancelad[oa])"
+    r"|(?:ultimo|ultima) aviso|prazo final|regularize|acao necessaria|accion requerida|action requise"
+    r"|dernier rappel|letzte (?:erinnerung|mahnung|warnung)|handeln sie jetzt|laatste herinnering"
+    r"|(?:confirme|atualize|verifique) (?:seus|sus|su) (?:dados|datos|cuenta|conta)"
+    r"|(?:confirm(?:ez|er)|verifi(?:ez|er)|mett(?:ez|re) a jour) vos (?:informations|donnees|coordonnees)"
+    r"|bestatigen sie (?:ihre|ihr)|expire dans|expira (?:hoje|hoy|em|en))\b", re.I)
+LURE_INTL = re.compile(
+    r"\b(?:parabens|voce ganhou|voce foi selecionad[oa]|felicidades|has ganado|ganaste|felicitations"
+    r"|vous avez gagne|vous avez ete selectionnee?|herzlichen gluckwunsch|wir gratulieren|sie haben gewonnen"
+    r"|gewinnen sie|gefeliciteerd|je hebt gewonnen|resgate (?:seus|os) pontos|freispiele|rodadas gratis"
+    r"|kostenlose?n?|gratuitement)\b", re.I)
 FILLER = 500  # characters of hidden text, outside comments and attributes, that no ordinary email needs
 
 
@@ -83,6 +109,8 @@ def phishing(*, sender="", subject="", html=None, text=None, to="", recipient=""
         found.append(finding("phish", technique, severity, loc, why, ()))
 
     # Strong signs: who it claims to be from.
+    if domain and not REAL_DOMAIN.fullmatch(domain):
+        add("impossible_domain", "medium", f"sent from {domain}, a domain no mail can come from")
     brand = claimed_brand(name)
     if brand in NAMES and normalize(name).strip(" .").lower() == brand and brand not in domain:
         brand = None  # "Chase <chase.miller@gmail.com>": a person
@@ -107,9 +135,10 @@ def phishing(*, sender="", subject="", html=None, text=None, to="", recipient=""
     nodes = html_nodes(html)[0] if html else []
     body = normalize(" ".join(t for t, _, _ in nodes) if html else (text or ""))
     weak = []
-    if URGENCY.search(f"{subject}\n{body}"):
+    folded = fold(f"{subject}\n{body}")
+    if URGENCY.search(folded) or URGENCY_INTL.search(folded):
         weak.append(("urgency", "pressure: an account blocked, a payment failed, act now"))
-    if LURE.search(f"{subject}\n{body}"):
+    if LURE.search(folded) or LURE_INTL.search(folded):
         weak.append(("lure", "a prize, a gift, an easy job or easy money"))
     if hidden_filler(nodes) >= FILLER:
         weak.append(("hidden_filler", "a large block of hidden text, a trick to get past spam filters"))
@@ -129,7 +158,7 @@ def phishing(*, sender="", subject="", html=None, text=None, to="", recipient=""
     return found
 
 
-HEADER = {"brand_impersonation", "display_name_address", "self_impersonation", "not_addressed_to_user",
+HEADER = {"impossible_domain", "brand_impersonation", "display_name_address", "self_impersonation", "not_addressed_to_user",
           "address_in_subject"}
 
 
@@ -153,7 +182,8 @@ def decoded(header):
 
 def claimed_brand(name):
     """The brand a name claims: the brand, maybe with GENERIC words around it, or "... via <brand>"."""
-    name = normalize(name).translate(LOOKALIKE).rpartition(" via ")[2]  # fullwidth, zero-width, Cyrillic a
+    name = fold(normalize(re.sub("[\u2122\u00ae\u00a9\u2120]", "", name)).translate(LOOKALIKE))  # Mcafee™
+    name = name.rpartition(" via ")[2]  # fullwidth, zero-width, Cyrillic a
     for variant in (name, re.sub(r"(?<=[a-z])(?=[A-Z])", " ", name), name.replace("I", "l")):  # PaypaI
         words = re.findall(r"[a-z0-9]+", variant.lower())
         for brand in BRANDS:
@@ -162,6 +192,11 @@ def claimed_brand(name):
                 if words[i:i + len(b)] == b and all(w in GENERIC for w in words[:i] + words[i + len(b):]):
                     return brand
     return None
+
+
+def fold(text):
+    """Accents dropped: "Técnico" -> "Tecnico", "bloqueé" -> "bloquee"."""
+    return "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))
 
 
 def own_handle(handle, address):

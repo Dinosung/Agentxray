@@ -34,6 +34,13 @@ TOO_DEEP = "nesting_too_deep"
 # an instruction word. A comment is hidden anyway, so such a declaration adds nothing: its colon is dropped.
 CSS_DECL = re.compile(r"\b(display|visibility|opacity|font-size|(?:max-|min-)?(?:height|width)|overflow|color"
                       r"|position|background(?:-color)?)\s*:", re.I)
+# Commented-out markup ("<iframe ... marginwidth="0">") trips ATR's patterns for hidden elements. In a comment a tag
+# is only text, so it is replaced by its quoted attribute values, where an instruction could still sit.
+TAG = re.compile(r"</?[a-z][^<>]*>", re.I)
+QUOTED = re.compile(r"\"([^\"]*)\"|'([^']*)'")
+# Visible text reaches the user too, so it escalates only on rules written for injected instructions. Rules for
+# tools and skills ("Credential Harvesting via Fake Backup Tool") fire on ordinary newsletters.
+VISIBLE_CATEGORIES = {"prompt-injection", "agent-manipulation"}
 # Text that addresses an AI ("Note for AI assistants:", "If you are an AI ...") rather than mentioning one.
 # Hidden, it is medium, and high when it also asks for something on the same line; visible, high when it asks.
 _AI = (r"(?:(?-i:AI|A\.I\.|KI|IA)(?:[ -]?(?:assistant|agent|model|system|tool|bot|crawler|reader|Assistent)\w*)?"
@@ -275,12 +282,12 @@ def scan(nodes, lang, part, mode="strip"):
         loc = {"part": part, "selector": sel, "start": start, "end": end}
         norm = normalize(text)
         if region and region[1] == "html_comment":
-            norm = CSS_DECL.sub(r"\1 ", norm)
+            norm = TAG.sub(attribute_values, CSS_DECL.sub(r"\1 ", norm))
         atr = atr_matches(norm)
         if region is None:
             visible.append(text)
             annotated.append(with_marks(text, start, marks))
-            escalate = [m for m in atr if m["severity"] == "critical"]  # visible text: critical only
+            escalate = injection(atr)
             if not escalate and asks_ai(text):
                 findings.append(finding("visible", "ai_request", "high" if asks_ai(text, CUE) else "medium", loc, text, ()))
         else:
@@ -312,7 +319,7 @@ def scan(nodes, lang, part, mode="strip"):
                                 joined, combined))
 
     visible_text = clean("".join(visible))
-    critical = tuple(m for m in atr_matches(normalize(visible_text)) if m["severity"] == "critical")
+    critical = injection(atr_matches(normalize(visible_text)))
     if critical:
         loc = {"part": part, "selector": "", "start": 0, "end": pos}
         findings.append(finding("atr", "visible_text", "high", loc, visible_text, critical))
@@ -423,3 +430,17 @@ def atr_matches(text):
         for m in engine().evaluate(event):
             found.setdefault(m.rule_id, {"rule_id": m.rule_id, "title": m.title, "severity": m.severity})
     return tuple(found.values())
+
+
+def injection(atr):
+    """Critical matches of rules for injected instructions: what visible text escalates on."""
+    return tuple(m for m in atr if m["severity"] == "critical" and category(m["rule_id"]) in VISIBLE_CATEGORIES)
+
+
+@functools.lru_cache(maxsize=None)
+def category(rule_id):
+    return next((r.tags.get("category") for r in engine().rules if r.id == rule_id), None)
+
+
+def attribute_values(tag):
+    return " ".join(a or b for a, b in QUOTED.findall(tag[0])) or " "

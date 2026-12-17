@@ -315,6 +315,8 @@ def explain(f, kind):
 
 SCAM = " Don't open its links, reply, pay or enter any details; warn the user it may be a scam."
 PHISH = {
+    "impossible_domain": "The sender's address is at a domain no real mail can come from, so the sender is "
+                         "hiding who they are." + SCAM,
     "brand_impersonation": "The sender's name claims a well-known company, but the email comes from an "
                            "address that company doesn't use." + SCAM,
     "display_name_address": "The sender's name shows one email address, but the email comes from a different "

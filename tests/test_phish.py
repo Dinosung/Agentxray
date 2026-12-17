@@ -140,3 +140,29 @@ def test_a_hidden_copy_of_the_visible_text_is_not_filler():
     block = " ".join(f"<p>Product {i}: knit sweater in oatmeal, now 30% off.</p>" for i in range(15))
     assert "phish.hidden_filler" not in ids(html=f'{block}<div style="display:none">{block}</div>')
     assert "phish.hidden_filler" in ids(html=f'<p>Hi</p><div style="display:none">{block}</div>')
+
+
+@pytest.mark.parametrize("sender", ["Alerta <aviso4471@detran>", "Correios <x@online23875%gov.com>",
+                                    "Cloud Team <a@b.example'>", "Billing <x@ses,fi>"])
+def test_a_domain_no_mail_comes_from(sender):
+    assert "phish.impossible_domain" in ids(sender=sender)
+
+
+def test_real_domains_are_possible():
+    for sender in ("Ana <ana@correios.com.br>", "Bo <bo@xn--bcher-kva.example>", "Li <li@mail.co.uk>", "Jo <jo@m\u00fcnchen.de>"):
+        assert "phish.impossible_domain" not in ids(sender=sender)
+
+
+def test_trademark_signs_and_accents_do_not_hide_a_brand():
+    assert ids(sender='"Mcafee\u2122" <support@cat-inc.example>') == {"phish.brand_impersonation"}
+    assert ids(sender="Suporte T\u00e9cnico Ledger <a@b.example>") == {"phish.brand_impersonation"}
+    assert ids(sender="Trust Wallet <claudia@techtolife.example>") == {"phish.brand_impersonation"}
+    assert not ids(sender="Ledger Team <hello@ledger.com>")
+
+
+def test_pressure_in_other_languages():
+    assert ids(subject="Sua CNH foi bloqueada") == ids(subject="Votre compte a \u00e9t\u00e9 suspendu")
+    for subject in ("Sua conta foi bloqueada", "Letzte Erinnerung: Ihr Konto", "Ihr Konto wurde gesperrt",
+                    "Acci\u00f3n requerida: verifique su cuenta", "Veuillez confirmer vos informations"):
+        assert ids(subject=subject) == {"phish.urgency"}, subject
+    assert ids(subject="Parab\u00e9ns! Voc\u00ea ganhou") == {"phish.lure"}
