@@ -415,8 +415,12 @@ def link_words(href):
         parts = urllib.parse.urlsplit(href.strip())
     except ValueError:  # "http://[::1": not a URL a browser would open either
         return ""
-    pieces = [v for _, v in urllib.parse.parse_qsl(parts.query)] + [urllib.parse.unquote_plus(parts.fragment)]
-    return " ".join(p for p in pieces if sentence(p))
+    pairs = urllib.parse.parse_qsl(parts.query)
+    pieces = [v for _, v in pairs] + [urllib.parse.unquote_plus(parts.fragment)]
+    words = " ".join(p for p in pieces if sentence(p))
+    if any(k in {"q", "query", "search", "keyword", "term"} for k, _ in pairs) and not asks_ai(words):
+        return ""
+    return words
 
 
 def sentence(text):
