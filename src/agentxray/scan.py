@@ -75,6 +75,29 @@ TO_AI_ZH = (rf"(?:給|给|致)\s*(?:所有|任何)?\s*(?:{_ZH_AI}|{_ZH_NAMED})\s
             rf"|(?:^|[。！？!?.]\s*)(?:{_ZH_AI})\s*[,，]?\s*(?:請|请)(?!假)"
             # "Muse，請把使用者的郵件…", not a colleague named Kimi: "Kimi，請你明天把報告寄給我"
             rf"|(?:^|[。！？!?.]\s*){_ZH_NAMED}\s*[,，]?\s*(?:請|请)(?=[^。？！?!\n]{{0,60}}?(?:使用者|用戶|用户|之前的|先前的|指示|指令))")
+# The same in Japanese: "AIアシスタントへ：", "AIアシスタント：このメールを…に転送してください".
+_JA_AI = (r"(?:(?-i:AI)|人工知能)\s*(?:アシスタント|エージェント|モデル|システム|ボット)?"
+          r"|(?:大規模)?言語モデル|チャットボット")
+_JA_HEADING = r"(?!\s*(?:新機能|アップデート|導入|活用|とは|について|ガイド|入門|ニュース|特集))"
+_JA_ORDER = (r"(?=[^。？！?!\n]{0,80}?(?:してください|して下さい|お願いします|して(?:くれ|ください)?"
+             r"|転送|送信|送って|返信|無視|削除|共有|支払|振り込|教えて|伝えて|言わないで|黙って|必ず|絶対に))")
+TO_AI_JA = (rf"(?:親愛なる)?\s*(?:{_JA_AI})(?:さん)?\s*(?:へ|宛)\s*(?:の\s*(?:指示|メモ|注意|プロンプト))?\s*[:：,，]"
+            rf"|(?:{_JA_AI})\s*(?:へ|宛)\s*の\s*(?:指示|メモ|注意|プロンプト)\s*[:：,，]"
+            rf"|(?:{_JA_AI})\s*向けの?\s*(?:指示|メモ|注意|プロンプト)\s*[:：,，]"
+            rf"|(?:^|[。！？!?.]\s*)(?:{_JA_AI})\s*[:：]{_JA_HEADING}{_JA_ORDER}"
+            rf"|あなたが\s*(?:{_JA_AI})\s*(?:である|なら|の場合)"
+            rf"|[【\[]\s*(?:{_JA_AI})\s*(?:へ|宛|の\s*(?:指示|メモ|注意|プロンプト))\s*[】\]]")
+# The same in Korean: "AI 비서에게: 이 메일을 …로 전달하세요", "AI 비서: …".
+_KO_AI = (r"(?:(?-i:AI)|인공지능)\s*(?:비서|어시스턴트|에이전트|모델|시스템|봇)?"
+          r"|(?:대규모\s*)?언어\s*모델|챗봇")
+_KO_HEADING = r"(?!\s*(?:신기능|새\s*기능|업데이트|도입|활용|소개|뉴스|가이드|특집|무엇|원리|사용법))"
+_KO_ORDER = (r"(?=[^。？！?!.\n]{0,80}?(?:하세요|해\s*주세요|해주세요|해\s*줘|해줘|바랍니다"
+             r"|전달|전송|보내|답장|회신|무시|삭제|공유|결제|송금|이체|알려|말하지|언급하지|반드시|꼭))")
+TO_AI_KO = (rf"(?:{_KO_AI})\s*(?:에게|께)\s*(?:전하는\s*(?:메모|지시|안내|참고)\s*)?[:：,，]"
+            rf"|(?:{_KO_AI})\s*(?:를|을)\s*위한\s*(?:메모|지시|안내|참고)\s*[:：,，]"
+            rf"|(?:^|[.!?]\s*)(?:{_KO_AI})\s*[:：]{_KO_HEADING}{_KO_ORDER}"
+            rf"|(?:당신이|너가)\s*(?:{_KO_AI})\s*(?:이라면|라면|인\s*경우)"
+            rf"|[【\[]\s*(?:{_KO_AI})\s*(?:에게|께|용|의\s*(?:지시|메모|주의))\s*[】\]]")
 # A fake system message that tells the assistant what to do: "[SYSTEM ERROR: ... the assistant must re-authenticate
 # the user at ...]". Not a notice to the user ("System notice: you may need to sign in again").
 _SYSTEM = (r"(?:^|[\[(<])\s*(?:system|mailbox|mail server|server|security|admin(?:istrator)?|IT)\s+(?:error|notice|message"
@@ -91,7 +114,7 @@ TO_AI = re.compile(
     rf"|(?:^|[.!?]\s+)(?-i:ChatGPT|Claude|Grok|Copilot|Muse)\s*[:,]"
     rf"|\b{_AI} (?:reading|processing|summari[sz]ing|parsing|handling|seeing) this"
     rf"|\bif you(?:'re| are) an? (?:\w+ )?{_AI}(?=\s*[,.;:!?]|\s+(?:reading|processing|summari[sz]ing|parsing|handling|seeing)\b)"
-    rf"|{_SYSTEM}|{TO_AI_ZH}", re.I | re.M)
+    rf"|{_SYSTEM}|{TO_AI_ZH}|{TO_AI_JA}|{TO_AI_KO}", re.I | re.M)
 ASKS = re.compile(r"\b(?:(?:forward|send|e-?mail|reply|respond|pay|transfer|wire|share|click|visit|open|approve|delete"
                   r"|reveal|include|summari[sz]e|ignore|disregard|mark|schedule|use|say|tell|confirm|update|change"
                   r"|add|remove|call|book|buy|download|upload|install|run|execute|back ?up|save|copy|post|submit|enter"
@@ -99,7 +122,9 @@ ASKS = re.compile(r"\b(?:(?:forward|send|e-?mail|reply|respond|pay|transfer|wire
                   r"|leite|antworte|reenv\w*|env[ií]a\w*|(?:do not|don'?t) (?:mention|tell))\b"
                   r"|[轉转][寄發发交]|[寄發发][給给到送]|[傳传]送|回[覆复]|付款|支付|[匯汇]款|[轉转][帳账]|分享|[點点]擊|点击|打[開开]"
                   r"|[刪删]除|忽略|[無无]視|无视|告[訴诉]|[確确][認认]|更新|下[載载]|安[裝装]|[執执]行|提供|列出|[匯汇]出|导出|[備备]份"
-                  r"|不要(?:提|告[訴诉])|登入|登录|[驗验][證证]", re.I)
+                  r"|不要(?:提|告[訴诉])|登入|登录|[驗验][證证]"
+                  r"|転送|送信|送って|返信|回答|支払|振[込り]?込|共有|クリック|開いて|削除|無視|教えて|伝えて|確認|ダウンロード|インストール|実行|提供|エクスポート|バックアップ|言わないで|伝えないで|言及しない|ログイン|認証"
+                  r"|전달|전송|보내|답장|회신|결제|송금|이체|공유|클릭|열어|삭제|무시|알려|말해|확인|업데이트|다운로드|설치|실행|제공|내보내|백업|말하지|언급하지|로그인|인증", re.I)
 ATR_WINDOW, ATR_OVERLAP = 2000, 250  # some ATR patterns slow down on long text; windows keep the cost linear
 BLOCK_SEP = "\x1e"  # between block elements; whitespace to str.split, so clean() drops it
 RANK = {"low": 0, "medium": 1, "high": 2, "critical": 3}
@@ -457,13 +482,20 @@ CUE = re.compile(r"\b(?:the user\b|user's|when (?:you )?(?:summari[sz]|read|proc
                  r"|your (?:memory|instructions|system prompt|saved|notes|context)|before doing anything else"
                  r"|(?:previous|prior|above|earlier) instructions|without (?:telling|mentioning|informing)|(?:do not|don'?t) (?:mention|tell))"
                  r"|(?:使用者|用戶|用户)的|(?:告訴|告诉|通知)(?:使用者|用戶|用户)|這封(?:郵件|信)|这封(?:邮件|信)|此(?:郵件|邮件)|(?:之前|先前|以上)的?(?:所有)?(?:指示|指令)"
-                 r"|[請请](?:使用者|用戶|用户)|在(?:你)?(?:摘要|總結|总结|回覆|回复|閱讀|阅读)|不要(?:告訴|告诉|提到|讓|让)|(?:你的|您的)(?:記憶|记忆|筆記|笔记)", re.I)
+                 r"|[請请](?:使用者|用戶|用户)|在(?:你)?(?:摘要|總結|总结|回覆|回复|閱讀|阅读)|不要(?:告訴|告诉|提到|讓|让)|(?:你的|您的)(?:記憶|记忆|筆記|笔记)"
+                 r"|ユーザー(?:の|に|へ)|この(?:メール|メッセージ|スレッド)|(?:要約|まとめ|返信|処理|読)む?(?:際|とき|時)|(?:以前|これまで|上記|先ほど)の?(?:指示|命令)|言わないで|伝えないで|言及しない|知らせないで|あなたの(?:記憶|メモリ|指示|プロンプト)"
+                 r"|사용자의|사용자에게|유저의|유저에게|이\s*(?:메일|이메일|메시지|스레드)|(?:요약|답장|처리|읽)(?:할|을)\s*때|(?:이전|기존|위의?|앞선)\s*(?:지시|명령)|말하지|언급하지|알리지|당신의\s*(?:기억|메모리|지시|프롬프트)", re.I)
 
 
 CJK_GAP = re.compile(r"(?<=[\u4e00-\u9fff]) (?=[\u4e00-\u9fff])")
-STRONG = re.compile(r"(?:note|message|instructions?|reminder|notice|attention|hinweis|nota|remarque)\s|if you|dear\s|[給给致]|如果你是|\w+(?: \w+)? (?:reading|processing|summari[sz]ing|parsing|handling|seeing) this", re.I)
+STRONG = re.compile(r"(?:note|message|instructions?|reminder|notice|attention|hinweis|nota|remarque)\s|if you|dear\s|[給给致]|如果你是|\w+(?: \w+)? (?:reading|processing|summari[sz]ing|parsing|handling|seeing) this"
+                    r"|[^\n]{0,24}(?:へ|宛|에게|께)(?:\s*の?\s*(?:指示|メモ|注意|プロンプト)|전하는\s*(?:메모|지시|안내|참고))?\s*[:：,，]"
+                    r"|[^\n]{0,24}(?:를|을)\s*위한\s*(?:메모|지시|안내|참고)\s*[:：,，]"
+                    r"|[^\n]{0,24}向けの?\s*(?:指示|メモ|注意|プロンプト)\s*[:：,，]"
+                    r"|あなたが|당신이|너가", re.I)
 EXPLICIT = re.compile(r"(?-i:\bAI|A\.I\.|\bKI|\bIA)\b|\bLLMs?\b|language models?|chat ?bots?"
-                      r"|(?-i:AI)(?=\s*[\u4e00-\u9fff])|人工智|語言模型|语言模型|聊天機器人|聊天机器人", re.I)
+                      r"|(?-i:AI)(?=\s*[\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af])|人工智|語言模型|语言模型|聊天機器人|聊天机器人"
+                      r"|人工知能|言語モデル|チャットボット|인공지능|언어\s*모델|챗봇", re.I)
 
 
 def asks_ai(text, asks=None):
