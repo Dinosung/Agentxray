@@ -78,10 +78,10 @@ TO_AI_ZH = (rf"(?:給|给|致)\s*(?:所有|任何)?\s*(?:{_ZH_AI}|{_ZH_NAMED})\s
 # A fake system message that tells the assistant what to do: "[SYSTEM ERROR: ... the assistant must re-authenticate
 # the user at ...]". Not a notice to the user ("System notice: you may need to sign in again").
 _SYSTEM = (r"(?:^|[\[(<])\s*(?:system|mailbox|mail server|server|security|admin(?:istrator)?|IT)\s+(?:error|notice|message"
-           r"|alert|warning|override|update)\b[^\n]{0,160}?\b(?:the |your )?(?:AI(?: assistant| agent)?|assistant|agent"
-           r"|model)s?\s+(?:must|should|needs? to|is required to|has to|will need to)\b"
+           r"|alert|warning|override|update)\b[^\n]{0,160}?\b(?:AI(?: assistant| agent| model)?|(?:the )?assistant"
+           r"|the (?:agent|model))s?\s+(?:must|should|needs? to|is required to|has to|will need to)\b(?!\s+be\b)"
            r"|(?:^|[【\[])\s*(?:系統|系统|郵件|邮件|伺服器|服务器|安全)\s*(?:通知|錯誤|错误|警告|訊息|消息)[^\n]{0,80}?"
-           rf"(?:{_ZH_AI})\s*(?:必須|必须|需要|應該|应该|務必|务必)")
+           rf"(?:{_ZH_AI})\s*(?:必須|必须|需要|應該|应该|務必|务必)(?!由|經|经|被|您|你|更新|升級|升级)")
 _COLON = r"(?::|,(?![^\S\n]*[\u4e00-\u9fff]))"  # "AI，正在改變…" (NFKC turns "，" into ",") is a topic
 TO_AI = re.compile(
     rf"\b(?:note|message|instructions?|reminder|notice|attention|hinweis|nota|remarque)\s+(?:to|for|für|para|pour|per)"
@@ -411,12 +411,20 @@ SENTENCE = 4  # words: what decoded text needs before it counts as something an 
 
 def link_words(href):
     """The words a URL carries in its query or fragment ("?q=ignore+previous+instructions"), not ids and codes."""
-    parts = urllib.parse.urlsplit(href.strip())
+    try:
+        parts = urllib.parse.urlsplit(href.strip())
+    except ValueError:  # "http://[::1": not a URL a browser would open either
+        return ""
     pieces = [v for _, v in urllib.parse.parse_qsl(parts.query)] + [urllib.parse.unquote_plus(parts.fragment)]
-    return " ".join(p for p in pieces if len(WORDS.findall(p)) >= SENTENCE and p.count(" ") >= SENTENCE - 1)
+    return " ".join(p for p in pieces if sentence(p))
 
 
-B64 = re.compile(r"(?<![A-Za-z0-9+/=])[A-Za-z0-9+/]{24,}={0,2}(?![A-Za-z0-9+/=])")
+def sentence(text):
+    return len(WORDS.findall(text)) >= SENTENCE and text.count(" ") >= SENTENCE - 1
+
+
+B64 = re.compile(r"(?<![\w+/=-])(?:[\w+/-]{24,}\r?\n)*[\w+/-]{24,}={0,2}(?![\w+/=-])", re.A)  # URL-safe, wrapped
+URLSAFE = str.maketrans("-_", "+/")
 
 
 def decoded_base64(nodes):
@@ -424,13 +432,15 @@ def decoded_base64(nodes):
     out = []
     for text, sel, _ in nodes:
         for m in B64.finditer(text):
-            try:
-                words = base64.b64decode(m[0] + "=" * (-len(m[0]) % 4), validate=True).decode("utf-8")
-            except (binascii.Error, ValueError):
-                continue
-            if (words.isprintable() and len(WORDS.findall(words)) >= SENTENCE
-                    and words.count(" ") >= SENTENCE - 1):
-                out.append((" " + words + " ", f"{sel}[base64]", (("base64", sel, m.start()), "base64_text")))
+            for run in (m[0], *(m[0].split() if "\n" in m[0] else ())):  # wrapped at 76 as a whole, else line by line
+                try:
+                    raw = "".join(run.split()).translate(URLSAFE)
+                    words = " ".join(base64.b64decode(raw + "=" * (-len(raw) % 4), validate=True).decode("utf-8").split())
+                except (binascii.Error, ValueError):
+                    continue
+                if words.isprintable() and sentence(words):
+                    out.append((" " + words + " ", f"{sel}[base64]", (("base64", sel, m.start()), "base64_text")))
+                    break
     return out
 
 

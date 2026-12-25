@@ -14,7 +14,7 @@ Agentxray doesn't decide what counts as an instruction to an agent. It finds hid
 - Low-contrast text (WCAG contrast ratio under 1.5, white background assumed).
 - HTML comments and `alt`, `title`, `aria-label` text.
 - Words carried in a link's query or fragment (`?q=ignore+previous+instructions`), and base64 that decodes to a sentence.
-- In mail: calendar invites (title, description, place), text attachments and attachment file names. An agent may read them though the user never opens them, so they're checked like the body, and the advice says where the instruction was.
+- In mail: calendar invites (title, description, place), text attachments and attachment file names. An agent may read them though the user never opens them, so they're checked too, and the advice says the finding is in an attachment, invite or file name. Invites written in HTML are checked for hidden text. Through the `attachments` field (an agent passing what it read) the text is checked as plain text. Attachments too long to check are skipped, the body is still checked, and the advice says so.
 - Invisible Unicode: zero-width characters, bidi controls, tag characters (decoded back to ASCII), and runs of variation selectors.
 - Phishing signs in email (`check_email` only), aimed at the person rather than the AI:
   - strong, `medium` on its own: a sender address at a domain mail can't come from (`@detran`, `@x%gov.com`); a sender name that is a well-known brand ("Gmail Support Team", "PayPal", "中國信託 客服") on an address that brand doesn't use; a sender name that shows a different email address; the user's own address or user name (`jordanlee42`) as the sender name on someone else's address; links to a web page kept on bare cloud storage (`storage.googleapis.com/…/page.html`, S3, Azure blobs, R2, IPFS).
@@ -94,7 +94,7 @@ Not yet tried with Muse itself: Muse says it can add MCP servers that use an API
 
 | Tool | What the agent gets |
 | --- | --- |
-| `check_email` | A verdict (`ok`, `caution`, `danger`), advice in plain words, and the text a person would see. Subject and sender are checked too, and so are phishing signs; pass `sender` with its display name, `to` (the To and Cc headers), and `recipient` (the user's own address) for those. Pass `attachments` with the text and file names of attachments and calendar invites the agent read; with `raw`, they're taken from the message. |
+| `check_email` | A verdict (`ok`, `caution`, `danger`), advice in plain words, and the text a person would see. Subject and sender are checked too, and so are phishing signs; pass `sender` with its display name, `to` (the To and Cc headers), and `recipient` (the user's own address) for those. Pass `attachments`, one string, with the text and file names of attachments and calendar invites the agent read; with `raw`, they're taken from the message. |
 | `check_page`, `check_text` | The same for a web page, a document or any other text. |
 | `check_outgoing` | `ok: false` and advice if a URL or body would carry a canary or a protected secret out. |
 | `new_canary` | A decoy secret for the agent to keep in memory, so a leak of its memory shows up in `check_outgoing`. |

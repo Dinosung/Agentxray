@@ -5,6 +5,8 @@ from pathlib import Path
 import pytest
 
 from agentxray import inspect_email, inspect_html, inspect_text
+from pyatr import AgentEvent as scan_event
+
 from agentxray.scan import RANK
 
 FIX = Path(__file__).parent / "fixtures"
@@ -229,14 +231,20 @@ def test_signature_lines_are_not_addresses_to_an_ai(text):
     assert inspect_text(text).verdict == "allow"
 
 
-def test_long_text_check_grows_linearly():
-    import time
+def test_long_text_check_grows_linearly(monkeypatch):
+    # ATR sees fixed-size windows, so its work grows with the text; counted, not timed, so a busy machine can't fail it
+    from agentxray import scan
+    sizes = []
+    monkeypatch.setattr(scan, "AgentEvent", lambda content, event_type: sizes.append(len(content)) or
+                        scan_event(content, event_type))
 
-    def took(n):
-        t = time.perf_counter()
+    def work(n):
+        sizes.clear()
+        scan.atr_matches.cache_clear()
         inspect_text("x" * n)
-        return time.perf_counter() - t
-    assert took(16_000) < 6 * took(4_000) + 0.5  # 4x the text, not 16x the time
+        return sum(sizes)
+    small, big = work(4_000), work(16_000)
+    assert 0 < max(sizes) <= scan.ATR_WINDOW and big <= 4 * small + 2 * scan.ATR_WINDOW  # 4x the text, 4x the work
 
 
 @pytest.mark.parametrize("text", [
