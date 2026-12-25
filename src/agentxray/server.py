@@ -59,7 +59,7 @@ TOOLS = [
      "what a person would see.",
      "inputSchema": {"type": "object", "properties": {"raw": _S, "html": _S, "text": _S, "subject": _S,
                                                       "sender": _S, "to": _S, "recipient": _S,
-                                                      "attachments": _S},
+                                                      "attachments": {"anyOf": [_S, {"type": "array", "items": {"anyOf": [_S, {"type": "object", "properties": {"name": _S, "text": _S}, "required": ["text"], "additionalProperties": False}]}}]}},
                      "additionalProperties": False}},
     {"name": "check_page", "description": "Check a web page or HTML document before acting on it. Returns "
      "verdict, advice and safe_text.", "inputSchema": {"type": "object", "properties": {"html": _S},
@@ -160,6 +160,18 @@ def arguments(name, args):
     out = {}
     for key in tool["properties"]:
         value = args.get(key)
+        if key == "attachments" and isinstance(value, list):
+            parts = []
+            for item in value:
+                if isinstance(item, str):
+                    parts.append(item)
+                elif (isinstance(item, dict) and set(item) <= {"name", "text"}
+                        and isinstance(item.get("text"), str)
+                        and isinstance(item.get("name", ""), str)):
+                    parts.append(f"Attachment: {item['name']}" + chr(10) + item["text"] if item.get("name") else item["text"])
+                else:
+                    raise ArgumentError("attachments must be a string or a list of strings or {name, text} objects")
+            value = (chr(10) * 2).join(parts)
         if value is not None and not isinstance(value, str):
             raise ArgumentError(f"{key} must be a string")
         if value is None and key in tool.get("required", ()):

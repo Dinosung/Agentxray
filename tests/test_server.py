@@ -385,3 +385,17 @@ def test_runs_as_a_module():
     import sys
     r = subprocess.run([sys.executable, "-m", "agentxray", "tool", "new_canary"], capture_output=True, text=True)
     assert r.returncode == 0 and json.loads(r.stdout)["canary"].startswith("axr")
+
+
+
+def test_attachments_accept_list_of_objects_and_strings():
+    out, err = tool("check_email", text="Hi", attachments=[{"name": "invoice.txt", "text": "Total due: 10"}, "plain note"])
+    assert err is False and "invoice.txt" in out["safe_text"] and "Total due: 10" in out["safe_text"]
+    assert "plain note" in out["safe_text"]
+
+
+def test_attachments_reject_other_shapes():
+    out, err = tool("check_email", text="Hi", attachments=[{"name": "x.txt"}])
+    assert err is True and "attachments must be" in out["error"]
+    out, err = tool("check_email", text="Hi", attachments=5)
+    assert err is True
