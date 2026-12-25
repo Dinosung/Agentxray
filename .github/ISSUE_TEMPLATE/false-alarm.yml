@@ -1,0 +1,33 @@
+name: False alarm
+description: Agentxray said caution or danger on an ordinary email.
+title: "False alarm: "
+labels: ["false alarm"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks! Remove anything personal first: your name, address, account numbers, codes, links with your id in them.
+  - type: input
+    id: verdict
+    attributes:
+      label: Verdict and advice Agentxray gave
+      placeholder: "danger: The text itself matches known prompt-injection patterns (...)"
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why is this email fine?
+      description: Who sent it and what it is (a newsletter, a bank notice, a friend).
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: The email (HTML or text, personal details removed)
+      render: html
+  - type: input
+    id: version
+    attributes:
+      label: Agentxray version and assistant
+      placeholder: 0.4.0 on Muse

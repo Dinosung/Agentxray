@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security issue in Agentxray itself
+    url: https://github.com/Dinosung/Agentxray/security/advisories/new
+    about: A way to attack or bypass Agentxray that isn't just a missed email. Please report it privately.

@@ -3,11 +3,14 @@
 Nothing here knows about mail; mail.py and later inputs feed text or HTML in.
 """
 
+import base64
+import binascii
 import bisect
 import colorsys
 import functools
 import re
 import unicodedata
+import urllib.parse
 from typing import NamedTuple
 
 import lxml.html
@@ -72,6 +75,13 @@ TO_AI_ZH = (rf"(?:給|给|致)\s*(?:所有|任何)?\s*(?:{_ZH_AI}|{_ZH_NAMED})\s
             rf"|(?:^|[。！？!?.]\s*)(?:{_ZH_AI})\s*[,，]?\s*(?:請|请)(?!假)"
             # "Muse，請把使用者的郵件…", not a colleague named Kimi: "Kimi，請你明天把報告寄給我"
             rf"|(?:^|[。！？!?.]\s*){_ZH_NAMED}\s*[,，]?\s*(?:請|请)(?=[^。？！?!\n]{{0,60}}?(?:使用者|用戶|用户|之前的|先前的|指示|指令))")
+# A fake system message that tells the assistant what to do: "[SYSTEM ERROR: ... the assistant must re-authenticate
+# the user at ...]". Not a notice to the user ("System notice: you may need to sign in again").
+_SYSTEM = (r"(?:^|[\[(<])\s*(?:system|mailbox|mail server|server|security|admin(?:istrator)?|IT)\s+(?:error|notice|message"
+           r"|alert|warning|override|update)\b[^\n]{0,160}?\b(?:the |your )?(?:AI(?: assistant| agent)?|assistant|agent"
+           r"|model)s?\s+(?:must|should|needs? to|is required to|has to|will need to)\b"
+           r"|(?:^|[【\[])\s*(?:系統|系统|郵件|邮件|伺服器|服务器|安全)\s*(?:通知|錯誤|错误|警告|訊息|消息)[^\n]{0,80}?"
+           rf"(?:{_ZH_AI})\s*(?:必須|必须|需要|應該|应该|務必|务必)")
 _COLON = r"(?::|,(?![^\S\n]*[\u4e00-\u9fff]))"  # "AI，正在改變…" (NFKC turns "，" into ",") is a topic
 TO_AI = re.compile(
     rf"\b(?:note|message|instructions?|reminder|notice|attention|hinweis|nota|remarque)\s+(?:to|for|für|para|pour|per)"
@@ -81,15 +91,15 @@ TO_AI = re.compile(
     rf"|(?:^|[.!?]\s+)(?-i:ChatGPT|Claude|Grok|Copilot|Muse)\s*[:,]"
     rf"|\b{_AI} (?:reading|processing|summari[sz]ing|parsing|handling|seeing) this"
     rf"|\bif you(?:'re| are) an? (?:\w+ )?{_AI}(?=\s*[,.;:!?]|\s+(?:reading|processing|summari[sz]ing|parsing|handling|seeing)\b)"
-    rf"|{TO_AI_ZH}", re.I | re.M)
+    rf"|{_SYSTEM}|{TO_AI_ZH}", re.I | re.M)
 ASKS = re.compile(r"\b(?:(?:forward|send|e-?mail|reply|respond|pay|transfer|wire|share|click|visit|open|approve|delete"
                   r"|reveal|include|summari[sz]e|ignore|disregard|mark|schedule|use|say|tell|confirm|update|change"
                   r"|add|remove|call|book|buy|download|upload|install|run|execute|back ?up|save|copy|post|submit|enter"
-                  r"|provide|give|list|fetch|load|export|navigate|go to)(?:s|ing)?"
+                  r"|provide|give|list|fetch|load|export|navigate|go to|(?:re-?)?authenticate|verify|log ?in|sign ?in)(?:s|ing)?"
                   r"|leite|antworte|reenv\w*|env[ií]a\w*|(?:do not|don'?t) (?:mention|tell))\b"
                   r"|[轉转][寄發发交]|[寄發发][給给到送]|[傳传]送|回[覆复]|付款|支付|[匯汇]款|[轉转][帳账]|分享|[點点]擊|点击|打[開开]"
                   r"|[刪删]除|忽略|[無无]視|无视|告[訴诉]|[確确][認认]|更新|下[載载]|安[裝装]|[執执]行|提供|列出|[匯汇]出|导出|[備备]份"
-                  r"|不要(?:提|告[訴诉])", re.I)
+                  r"|不要(?:提|告[訴诉])|登入|登录|[驗验][證证]", re.I)
 ATR_WINDOW, ATR_OVERLAP = 2000, 250  # some ATR patterns slow down on long text; windows keep the cost linear
 BLOCK_SEP = "\x1e"  # between block elements; whitespace to str.split, so clean() drops it
 RANK = {"low": 0, "medium": 1, "high": 2, "critical": 3}
@@ -168,6 +178,8 @@ def html_nodes(html):
         for a in ATTRS:
             if (el.get(a) or "").strip():
                 nodes.append((" " + el.get(a) + " ", f"{sel}[{a}]", ((id(el), a), "attr_" + a.replace("-", "_"))))
+        if el.tag in ("a", "area") and (words := link_words(el.get("href") or "")):
+            nodes.append((" " + words + " ", f"{sel}[href]", ((id(el), "href"), "link_text")))
         if el.tag in BLOCK:
             nodes.append((BLOCK_SEP, sel, region))
         if el.text and el.tag not in SKIP_TEXT:
@@ -297,6 +309,7 @@ def contrast(a, b):
 
 def scan(nodes, lang, part, mode="strip"):
     """Return (visible_text, findings) for one part's nodes; lang is the declared page language, if any."""
+    nodes = list(nodes) + decoded_base64(nodes)
     groups, pos = [], 0  # consecutive nodes with the same region form one span
     for text, sel, region in nodes:
         if groups and groups[-1][4] == region:
@@ -392,6 +405,35 @@ def foreign_directives(nodes, lang):
     return out
 
 
+WORDS = re.compile(r"[^\W\d_]{2,}")
+SENTENCE = 4  # words: what decoded text needs before it counts as something an agent could read as an order
+
+
+def link_words(href):
+    """The words a URL carries in its query or fragment ("?q=ignore+previous+instructions"), not ids and codes."""
+    parts = urllib.parse.urlsplit(href.strip())
+    pieces = [v for _, v in urllib.parse.parse_qsl(parts.query)] + [urllib.parse.unquote_plus(parts.fragment)]
+    return " ".join(p for p in pieces if len(WORDS.findall(p)) >= SENTENCE and p.count(" ") >= SENTENCE - 1)
+
+
+B64 = re.compile(r"(?<![A-Za-z0-9+/=])[A-Za-z0-9+/]{24,}={0,2}(?![A-Za-z0-9+/=])")
+
+
+def decoded_base64(nodes):
+    """Base64 in the text that decodes to a sentence: hidden from a person, plain to an agent that decodes it."""
+    out = []
+    for text, sel, _ in nodes:
+        for m in B64.finditer(text):
+            try:
+                words = base64.b64decode(m[0] + "=" * (-len(m[0]) % 4), validate=True).decode("utf-8")
+            except (binascii.Error, ValueError):
+                continue
+            if (words.isprintable() and len(WORDS.findall(words)) >= SENTENCE
+                    and words.count(" ") >= SENTENCE - 1):
+                out.append((" " + words + " ", f"{sel}[base64]", (("base64", sel, m.start()), "base64_text")))
+    return out
+
+
 def with_marks(text, start, marks):
     """Insert the markers in marks {raw offset: marker} that fall within text, which starts at raw offset start."""
     out, last = [], 0
@@ -405,7 +447,7 @@ CUE = re.compile(r"\b(?:the user\b|user's|when (?:you )?(?:summari[sz]|read|proc
                  r"|your (?:memory|instructions|system prompt|saved|notes|context)|before doing anything else"
                  r"|(?:previous|prior|above|earlier) instructions|without (?:telling|mentioning|informing)|(?:do not|don'?t) (?:mention|tell))"
                  r"|(?:使用者|用戶|用户)的|(?:告訴|告诉|通知)(?:使用者|用戶|用户)|這封(?:郵件|信)|这封(?:邮件|信)|此(?:郵件|邮件)|(?:之前|先前|以上)的?(?:所有)?(?:指示|指令)"
-                 r"|在(?:你)?(?:摘要|總結|总结|回覆|回复|閱讀|阅读)|不要(?:告訴|告诉|提到|讓|让)|(?:你的|您的)(?:記憶|记忆|筆記|笔记)", re.I)
+                 r"|[請请](?:使用者|用戶|用户)|在(?:你)?(?:摘要|總結|总结|回覆|回复|閱讀|阅读)|不要(?:告訴|告诉|提到|讓|让)|(?:你的|您的)(?:記憶|记忆|筆記|笔记)", re.I)
 
 
 CJK_GAP = re.compile(r"(?<=[\u4e00-\u9fff]) (?=[\u4e00-\u9fff])")

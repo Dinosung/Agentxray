@@ -1,0 +1,35 @@
+name: Missed a scam or a hidden instruction
+description: Agentxray said ok (or caution) on an email that was dangerous.
+title: "Missed: "
+labels: ["missed"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks! Remove anything personal first: your name, address, account numbers, codes, links with your id in them.
+        Don't paste secrets or passwords.
+  - type: input
+    id: verdict
+    attributes:
+      label: Verdict Agentxray gave
+      placeholder: ok
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What should it have caught?
+      description: The hidden instruction, the fake sender, the scam wording. Where was it (body, hidden text, attachment, invite, link)?
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: The email (HTML or text, personal details removed)
+      description: Sender address and subject help too. Paste the part that matters if the whole email is long.
+      render: html
+  - type: input
+    id: version
+    attributes:
+      label: Agentxray version and assistant
+      placeholder: 0.4.0 on Muse
