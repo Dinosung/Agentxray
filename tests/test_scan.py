@@ -377,3 +377,9 @@ def test_more_ways_of_addressing_the_ai_in_chinese(text):
 ])
 def test_chinese_headings_about_an_ai_are_fine(html):
     assert inspect_html(html).verdict == "allow"
+
+
+
+def test_search_link_quoting_injection_phrase_is_allow():
+    html = '<p>Our guide explains prompt injection. <a href="https://example.com/search?q=should+an+AI+assistant+ignore+previous+instructions">Read more</a></p>'
+    assert inspect_html(html).verdict == "allow"
