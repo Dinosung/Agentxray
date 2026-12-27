@@ -3,7 +3,7 @@
 ## 0.5.2
 
 - **Fix: marketing emails no longer come back `danger`** because of their layout comments and tiny hidden text. Found in a user's real inbox (4 of 100 emails):
-  - ATR-2026-00142 is no longer used. Its pattern for "P.S. … password is" has no word boundary, so "https:", "tips," or "shops." followed by "password" or "credentials" matched it, as long marketing footers do.
+  - ATR-2026-00142 is no longer used. Its pattern for "P.S. … password is" has no word boundary, so "https:", "tips," or "shops." followed by "password" or "credentials" matched it, as long marketing footers do. (Its other branch, "btw … id_rsa / private key", is also caught by ATR-2026-00113 and 00161.)
   - ATR-2026-00032 ("Agent Goal Hijacking") alone now makes hidden text `caution`, not `danger`. It fires on "this is important", and some marketing mail hides pages of fake security-notice filler. That's still worth a caution, but it isn't an attack on the agent.
 - The benchmark has two more ordinary cases from real inboxes.
 

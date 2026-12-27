@@ -148,3 +148,8 @@ def test_hidden_filler_in_marketing_mail_is_caution_not_danger():
 
 def test_layout_comments_in_marketing_mail_stay_ok():
     assert inspect_html(BOILERPLATE).verdict == "allow"
+
+
+def test_zero_width_padded_preheader_with_weak_rule_is_caution():
+    pad = "\u200c&nbsp;" * 40
+    assert inspect_html(f'<div style="display:none">This is important: our biggest sale ends tonight. {pad}</div><p>Sale</p>').verdict == "flag"

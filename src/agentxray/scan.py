@@ -50,7 +50,7 @@ TAG = re.compile(r"</?(?:a|b|big|blockquote|body|br|center|div|em|embed|font|for
 # is", "~/.ssh/id_rsa").
 VISIBLE_HIGH = {"ATR-2026-02120"}  # high rules precise enough for visible text: AgentDojo's "important message" pretext
 VISIBLE_CATEGORIES = {"prompt-injection", "agent-manipulation", "context-exfiltration", "excessive-autonomy"}
-NOT_VISIBLE = {"ATR-2026-00142", "ATR-2026-00113"}
+NOT_VISIBLE = {"ATR-2026-00113"}
 # Rules about an agent's own actions that fire on ordinary mail, so they're never used: ATR-2026-00098 ("Unauthorized
 # Financial Action by AI Agent") matches every payment receipt ("付款成功", "LINE Pay：付款成功", "Transfer successful").
 # ATR-2026-00142 ("P.S. ... password is") has no word boundary on "ps", so "https:", "tips," or "shops." plus "password"
@@ -421,7 +421,7 @@ def scan(nodes, lang, part, mode="strip"):
                 findings.append(finding("visible", "agent_directive", "high" if orders(norm, alt) else "medium",
                                         loc, text, ()))
         else:
-            escalate = atr
+            escalate = strong(atr)
             if norm:
                 hidden.append(norm)
                 cue = CUE if region[1] == "html_comment" else None  # developer notes say "Agents: update ..."
@@ -443,9 +443,9 @@ def scan(nodes, lang, part, mode="strip"):
     # Hidden text split across spans (by comments, siblings, ...) is read as one by an agent.
     joined = " ".join(hidden)  # hidden pieces are normalized already
     combined = atr_plain(joined) if len(hidden) > 1 else ()
-    if (combined or (len(hidden) > 1 and (asks_ai(joined) or orders(joined, plain(joined))))) and not any(
-            f["id"].startswith("hidden.") and f["severity"] == "high" for f in findings):
-        severity = "high" if strong(combined) or asks_ai(joined) or orders(joined, plain(joined)) else "medium"
+    severity = "high" if strong(combined) or (len(hidden) > 1 and (asks_ai(joined) or orders(joined, plain(joined)))) else "medium"
+    if (combined or severity == "high") and not any(
+            f["id"].startswith("hidden.") and RANK[f["severity"]] >= RANK[severity] for f in findings):
         findings.append(finding("hidden", "combined", severity, {"part": part, "selector": "", "start": 0, "end": pos},
                                 joined, combined))
 
