@@ -402,4 +402,4 @@ def test_attachments_reject_other_shapes():
     out, err = tool("check_email", text="Hi", attachments=[{"name": "x.txt"}])
     assert err is True and "attachments must be" in out["error"]
     out, err = tool("check_email", text="Hi", attachments=5)
-    assert err is True
+    assert err is True and "list of strings" in out["error"]

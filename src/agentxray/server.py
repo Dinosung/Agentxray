@@ -55,7 +55,7 @@ TOOLS = [
      "you and for signs of a scam aimed at the user. Pass raw (the whole MIME message), or html and/or text "
      "plus subject, sender (the From header, with its display name) and to (the To and Cc headers). "
      "recipient is the user's own address. attachments is the text of its attachments and calendar invites, "
-     "with their file names, if you can read them. Returns verdict (ok, caution, danger), advice, and safe_text: "
+     "with their file names, if you can read them: one string, or a list of {name, text}. Returns verdict (ok, caution, danger), advice, and safe_text: "
      "what a person would see.",
      "inputSchema": {"type": "object", "properties": {"raw": _S, "html": _S, "text": _S, "subject": _S,
                                                       "sender": _S, "to": _S, "recipient": _S,
@@ -160,8 +160,8 @@ def arguments(name, args):
     out = {}
     for key in tool["properties"]:
         value = args.get(key)
-        if key == "attachments" and isinstance(value, list):
-            value = joined_attachments(value)
+        if key == "attachments" and value is not None and not isinstance(value, str):
+            value = joined_attachments(value if isinstance(value, list) else [value])
         if value is not None and not isinstance(value, str):
             raise ArgumentError(f"{key} must be a string")
         if value is None and key in tool.get("required", ()):
