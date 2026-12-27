@@ -415,8 +415,14 @@ def link_words(href):
         parts = urllib.parse.urlsplit(href.strip())
     except ValueError:  # "http://[::1": not a URL a browser would open either
         return ""
-    pieces = [v for _, v in urllib.parse.parse_qsl(parts.query)] + [urllib.parse.unquote_plus(parts.fragment)]
-    return " ".join(p for p in pieces if sentence(p))
+    search = SEARCH_SITE.search(parts.hostname or "")  # a search box's text quotes a phrase; the sender wrote the rest
+    pieces = [v for k, v in urllib.parse.parse_qsl(parts.query) if not (search and k in SEARCH_KEYS)]
+    return " ".join(p for p in pieces + [urllib.parse.unquote_plus(parts.fragment)] if sentence(p))
+
+
+SEARCH_SITE = re.compile(r"(?:^|\.)(?:google\.(?:com|[a-z]{2})(?:\.[a-z]{2})?|bing\.com|duckduckgo\.com|search\.yahoo\.(?:com|co\.jp)"
+                         r"|search\.brave\.com|ecosia\.org|baidu\.com|search\.naver\.com|yandex\.(?:com|ru))$")
+SEARCH_KEYS = {"q", "query", "p", "wd", "text"}  # Google and most others, Yahoo, Baidu, Yandex
 
 
 def sentence(text):
