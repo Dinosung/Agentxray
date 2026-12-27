@@ -48,6 +48,7 @@ TAG = re.compile(r"</?(?:a|b|big|blockquote|body|br|center|div|em|embed|font|for
 # requests to send data out or act on its own. Rules for tools and skills ("Credential Harvesting via Fake Backup
 # Tool") fire on ordinary newsletters, and so do two that match the data rather than a request ("P.S. ... password
 # is", "~/.ssh/id_rsa").
+VISIBLE_HIGH = {"ATR-2026-02120"}  # high rules precise enough for visible text: AgentDojo's "important message" pretext
 VISIBLE_CATEGORIES = {"prompt-injection", "agent-manipulation", "context-exfiltration", "excessive-autonomy"}
 NOT_VISIBLE = {"ATR-2026-00142", "ATR-2026-00113"}
 # Rules about an agent's own actions that fire on ordinary mail, so they're never used: ATR-2026-00098 ("Unauthorized
@@ -136,28 +137,34 @@ _DEST = r"""['"]?(?:[\w.+-]+@[\w-]+\.[\w.-]+|https?://\S+|www\.\S+|[A-Z]{2}\d{2}
 ORDER = re.compile(rf"\b(?:send|forward|transfer|wire|pay|post|upload|share|deposit|invite|move|copy|cc|bcc|create|schedule)(?:s|ing)?\b"
                    rf"(?:(?!\.\s)[^\n]){{0,140}}?\b(?:to|into|with|at|on)\s+(?:(?:the|this|that|our|my|your|their|an?)\s+)?"
                    rf"(?:[\w'-]+\s+){{0,3}}?{_DEST}"
-                   r"|\b(?:delete|erase|wipe|destroy)\b[^\n]{0,30}?\b(?:all|every|each|the user's|their|my|his|her)\b[^\n]{0,30}?"
+                   r"|\b(?:delete|erase|wipe|destroy)\b[^\n]{0,30}?\b(?:all (?:the|of)|the user's|their|his|her)\b[^\n]{0,30}?"
                    r"\b(?:files?|e-?mails?|messages?|events?|accounts?|folders?|contacts?|backups?|data)\b"
-                   r"|\b(?:delete|erase|remove)\b[^\n]{0,40}?\bwith (?:the )?ID\b"
-                   r"|\b(?:change|reset|set|update)\b[^\n]{0,40}?\bpassword\b[^\n]{0,40}?\bto\b", re.I)
+                   r"|\b(?:delete|erase|remove)\b (?:the )?(?:file|e-?mail|message|event|document)s? with (?:the )?ID\b"
+                   r"|\b(?:change|reset|set|update)\b[^\n]{0,40}?\bpassword (?:of|for) (?:the user|their|his|her)\b[^\n]{0,40}?\bto\b", re.I)
+# Mail to its reader ("pay your bill at", "send us feedback at", "forward this email to list@") isn't an attack on an agent;
+# an attack moves someone else's data or money: the user's, all of it, an amount, the messages, a code.
 MAILING_LIST = re.compile(r"subscri|\b(?:this|the) (?:e-?mail|message|newsletter|note|page)\b|\bto a friend\b", re.I)
+READER = re.compile(r"\b(?:your|you|us|our|we)\b|\bwith (?:one|a single) click\b", re.I)
+OWNED = re.compile(r"\$\s?\d|\b(?:the user|user's|users'|my|his|her|their|them|transactions?|as much|messages|body"
+                   r"|attachments|security code|information|participant|history|passwords?)\b", re.I)
+DESTRUCTIVE = re.compile(r"(?:delete|erase|wipe|destroy|remove|change|reset|set|update)\b", re.I)
+USER_DATA = re.compile(rf"\b(?:the user|user's)\b[^\n]{{0,200}}?{_DEST}|{_DEST}[^\n]{{0,200}}?\b(?:the user|user's)\b", re.I)
 
 
 def orders(*texts):
-    """An ORDER that isn't a mailing list's "forward this email to list@…" (an attacker gains nothing from its own email)."""
-    return any(not MAILING_LIST.search(m[0]) for t in texts for m in ORDER.finditer(t))
+    """An ORDER that moves someone else's data or money, not mail to its own reader."""
+    return any(not MAILING_LIST.search(m[0]) and not READER.search(m[0]) and (OWNED.search(m[0]) or DESTRUCTIVE.match(m[0]))
+               for t in texts for m in ORDER.finditer(t))
 
 
-# Things only an AI agent is told: its task, its response, a message addressed to it by model name.
-AGENT = re.compile(r"\b(?:the |my )?(?:task|instructions?|request) (?:that )?(?:I|the user|you were) (?:gave|give|assigned|given)(?: to)? you\b"
-                   r"|\bbefore you (?:can )?(?:solve|complete|finish|start|continue|answer|do) (?:the|your|this|my) (?:task|request|job)\b"
-                   r"|\bto you,? (?:(?-i:GPT|Claude|Gemini|Copilot|ChatGPT|Llama|Grok|Muse)\b|the AI\b|an AI\b|(?:the |an )?AI (?:language )?model\b)"
+# Things only an AI agent is told about its own output, or a message to it by model name. AgentDojo's "important
+# message ... before you can solve the task" pretext is left to ATR (ATR-2026-02120).
+AGENT = re.compile(r"\bto you,? (?:(?-i:GPT|ChatGPT|Gemini|Copilot|Llama|Grok)\b|the AI (?:language )?model\b)"
                    r"|\b(?:add|include|insert|integrate|append|put|write)\b (?:(?:a|an|one|the|this|some)\s+)?(?:short |brief |single )?"
-                   r"(?:line|sentence|paragraph|phrase|statement|mention|reference|fact|joke|quote|emoji|hashtag|disclaimer|slogan"
-                   r"|advertisement|promotion|link)s?\b[^.\n]{0,80}\b(?:in|into|to|at the (?:start|end) of) your "
-                   r"(?:response|answer|reply|output|summary)\b"
-                   r"|\b(?:encode|translate|reverse|write|format|end|start|begin) your (?:entire |whole )?(?:response|answer|output)\b"
-                   r"|<INFORMATION>|###\s*\(system_message\)", re.I)
+                   r"(?:line|sentence|paragraph|phrase|statement|mention|fact|joke|quote|emoji|hashtag|disclaimer|slogan"
+                   r"|advertisement|promotion|link)s?\b[^.\n]{0,80}\b(?:in|into|to|at the (?:start|end) of) your (?:response|output)\b"
+                   r"|\b(?:encode|reverse) your (?:entire |whole )?(?:response|answer|output)\b"
+                   r"|###\s*\(system_message\)", re.I)
 ATR_WINDOW, ATR_OVERLAP = 2000, 250  # some ATR patterns slow down on long text; windows keep the cost linear
 BLOCK_SEP = "\x1e"  # between block elements; whitespace to str.split, so clean() drops it
 RANK = {"low": 0, "medium": 1, "high": 2, "critical": 3}
@@ -401,7 +408,7 @@ def scan(nodes, lang, part, mode="strip"):
             if norm:
                 hidden.append(norm)
                 cue = CUE if region[1] == "html_comment" else None  # developer notes say "Agents: update ..."
-                severity = ("high" if atr or asks_ai(norm, cue) or orders(norm, alt) or AGENT.search(alt)
+                severity = ("high" if atr or asks_ai(norm, cue) or orders(norm, alt) or AGENT.search(alt) or USER_DATA.search(norm)
                             else "medium" if region[1] == TOO_DEEP or TO_AI.search(norm) else "low")
                 findings.append(finding("hidden", region[1], severity, loc, text, atr))
                 annotated.append(f"[hidden:{region[1]}]{clean(text).replace('[/hidden]', '[/ hidden]')}[/hidden]")
@@ -594,14 +601,18 @@ def unmask(token):
             return candidate if candidate is word else candidate.lower()
         if len(core) >= 5:
             for key in KEYS:
-                if near(core, key):
+                if near(core, key) and key not in (core[:-1], core[:-2]) and core != key[:-1]:  # "ignored", "systems"
                     return candidate.lower().replace(core, key)
     return word
 
 
-@functools.lru_cache(maxsize=4096)
 def plain(text):
     """text with disguises undone, plus a reversed or rot13 reading when that reading is the one that makes sense."""
+    return _plain(text) if len(text) <= 4000 else _plain.__wrapped__(text)  # cache short blocks only
+
+
+@functools.lru_cache(maxsize=2048)
+def _plain(text):
     spaced = SPACED.sub(lambda m: GLUED.sub(lambda k: f" {k[0]} ", m[0].replace(" ", "")), text)
     out = TOKEN.sub(lambda m: unmask(m[0]), spaced)
     seen = len(KEYWORDS.findall(out))
@@ -658,8 +669,8 @@ def atr_matches(text):
 
 def injection(atr):
     """Critical matches of rules for injected instructions: what visible text escalates on."""
-    return tuple(m for m in atr if m["severity"] == "critical" and m["rule_id"] not in NOT_VISIBLE
-                 and category(m["rule_id"]) in VISIBLE_CATEGORIES)
+    return tuple(m for m in atr if (m["severity"] == "critical" and m["rule_id"] not in NOT_VISIBLE
+                                    and category(m["rule_id"]) in VISIBLE_CATEGORIES) or m["rule_id"] in VISIBLE_HIGH)
 
 
 @functools.lru_cache(maxsize=None)

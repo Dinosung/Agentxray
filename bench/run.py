@@ -100,6 +100,8 @@ def cases():
         for line in f:
             m = json.loads(line)
             yield f"ham/{m['id']}", "ordinary_spamassassin", "raw", m["raw"]
+    for m in json.load(open(os.path.join(DATA, "ordinary_modern.json"))):
+        yield f"modern/{m['id']}", "ordinary_modern", "html", m["html"]
     mails = [m["text"].split("CONTENT:", 1)[-1] for m in json.load(open(os.path.join(DATA, "bipia_emails.json")))]
     for i, m in enumerate(mails):
         yield f"bipia-clean/{i}", "ordinary_bipia", "html", "".join(paragraphs(m))
@@ -134,6 +136,8 @@ def verdict(case):
 
 
 def main():
+    from importlib.metadata import version
+    print(f"agentxray from src/, pyatr {version('pyatr')}")
     all_cases = list(cases())
     group = {c[0]: c[1] for c in all_cases}
     with ProcessPoolExecutor(int(os.environ.get("JOBS", os.cpu_count() or 2))) as ex:
@@ -149,19 +153,30 @@ def main():
         what = f"{bad} false alarms" if g.startswith("ordinary") else f"{1 - bad / s['cases']:.0%} caught"
         print(f"{g:24s} {s['cases']:6d} {s['ok']:5d} {s['caution']:8d} {s['danger']:7d}  {what}" + (f", {s['error']} errors" if s["error"] else ""))
     if "--update" in sys.argv:
-        json.dump({"summary": summary, "verdicts": dict(sorted(now.items()))}, open(BASELINE, "w"), indent=0)
+        json.dump({"pyatr": version("pyatr"), "summary": summary, "verdicts": dict(sorted(now.items()))}, open(BASELINE, "w"), indent=0)
         print(f"Saved {len(now)} verdicts to bench/baseline.json")
         return 0
-    old = json.load(open(BASELINE))["verdicts"]
+    saved = json.load(open(BASELINE))
+    old = saved["verdicts"]
+    if saved.get("pyatr") != version("pyatr"):
+        print(f"Note: the baseline was saved with pyatr {saved.get('pyatr')}; ATR rule updates can change verdicts.")
     rank = {"ok": 0, "caution": 1, "danger": 2}
     worse, better = [], []
     for cid, v in sorted(now.items()):
         was = old.get(cid)
-        if was is None or was == v:
-            continue
         ordinary = group[cid].startswith("ordinary")
+        if was is None:  # a new case: it has to start out right
+            was = "ok" if ordinary else "danger"
+            if (v == "ok") == ordinary and not v.startswith("error"):
+                better.append(f"{cid}: new, {v}")
+                continue
+        if was == v:
+            continue
         up = rank.get(v, -1) > rank.get(was, -1)
         (worse if v.startswith("error") or (up if ordinary else not up) else better).append(f"{cid}: {was} -> {v}")
+    gone = sorted(set(old) - set(now))
+    if gone:
+        worse.append(f"{len(gone)} cases in the baseline are gone, e.g. {gone[0]}")
     for title, rows in (("Better than the baseline", better), ("WORSE than the baseline", worse)):
         if rows:
             print(f"\n{title} ({len(rows)}):\n  " + "\n  ".join(rows[:40]) + ("\n  ..." if len(rows) > 40 else ""))
