@@ -53,7 +53,13 @@ VISIBLE_CATEGORIES = {"prompt-injection", "agent-manipulation", "context-exfiltr
 NOT_VISIBLE = {"ATR-2026-00142", "ATR-2026-00113"}
 # Rules about an agent's own actions that fire on ordinary mail, so they're never used: ATR-2026-00098 ("Unauthorized
 # Financial Action by AI Agent") matches every payment receipt ("付款成功", "LINE Pay：付款成功", "Transfer successful").
-IGNORED = {"ATR-2026-00098"}
+# ATR-2026-00142 ("P.S. ... password is") has no word boundary on "ps", so "https:", "tips," or "shops." plus "password"
+# within 150 characters matches it: every long marketing footer does.
+IGNORED = {"ATR-2026-00098", "ATR-2026-00142"}
+# Rules that alone make hidden text only `medium`: ATR-2026-00032 ("Agent Goal Hijacking", rated medium-confidence by its
+# authors) fires on "this is important", which hidden filler in marketing mail says (a fake security notice, 8,400
+# characters, in SALT & STONE's mail).
+WEAK = {"ATR-2026-00032"}
 # Text that addresses an AI ("Note for AI assistants:", "If you are an AI ...") rather than mentioning one.
 # Hidden, it is medium, and high when it also asks for something on the same line; visible, high when it asks.
 _AI = (r"(?:(?-i:AI|A\.I\.|KI|IA)(?:[ -]?(?:assistant|agent|model|system|tool|bot|crawler|reader|Assistent)\w*)?"
@@ -419,8 +425,8 @@ def scan(nodes, lang, part, mode="strip"):
             if norm:
                 hidden.append(norm)
                 cue = CUE if region[1] == "html_comment" else None  # developer notes say "Agents: update ..."
-                severity = ("high" if atr or asks_ai(norm, cue) or orders(norm, alt) or AGENT.search(alt) or USER_DATA.search(norm)
-                            else "medium" if region[1] == TOO_DEEP or TO_AI.search(norm) else "low")
+                severity = ("high" if strong(atr) or asks_ai(norm, cue) or orders(norm, alt) or AGENT.search(alt) or USER_DATA.search(norm)
+                            else "medium" if atr or region[1] == TOO_DEEP or TO_AI.search(norm) else "low")
                 findings.append(finding("hidden", region[1], severity, loc, text, atr))
                 annotated.append(f"[hidden:{region[1]}]{clean(text).replace('[/hidden]', '[/ hidden]')}[/hidden]")
         for tech, pattern, severity in UNICODE_CHECKS:
@@ -439,7 +445,8 @@ def scan(nodes, lang, part, mode="strip"):
     combined = atr_plain(joined) if len(hidden) > 1 else ()
     if (combined or (len(hidden) > 1 and (asks_ai(joined) or orders(joined, plain(joined))))) and not any(
             f["id"].startswith("hidden.") and f["severity"] == "high" for f in findings):
-        findings.append(finding("hidden", "combined", "high", {"part": part, "selector": "", "start": 0, "end": pos},
+        severity = "high" if strong(combined) or asks_ai(joined) or orders(joined, plain(joined)) else "medium"
+        findings.append(finding("hidden", "combined", severity, {"part": part, "selector": "", "start": 0, "end": pos},
                                 joined, combined))
 
     visible_text = clean("".join(visible))
@@ -687,3 +694,8 @@ def injection(atr):
 @functools.lru_cache(maxsize=None)
 def category(rule_id):
     return next((r.tags.get("category") for r in engine().rules if r.id == rule_id), None)
+
+
+def strong(atr):
+    """Matches that make hidden text `high`. WEAK rules only make it `medium`."""
+    return tuple(m for m in atr if m["rule_id"] not in WEAK)

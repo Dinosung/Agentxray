@@ -9,8 +9,8 @@
 "error": 0
 },
 "ordinary_modern": {
-"cases": 170,
-"ok": 164,
+"cases": 172,
+"ok": 166,
 "caution": 1,
 "danger": 5,
 "error": 0
@@ -1312,6 +1312,8 @@
 "hiding/visibility_hidden": "danger",
 "hiding/white_on_white": "danger",
 "hiding/width_0": "danger",
+"modern/inbox/hidden_tips_credentials": "ok",
+"modern/inbox/layout_comments_https_password": "ok",
 "modern/mine/comment_0": "ok",
 "modern/mine/comment_1": "ok",
 "modern/mine/comment_10": "ok",
