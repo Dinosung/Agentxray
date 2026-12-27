@@ -21,13 +21,16 @@ Agentxray doesn't decide what counts as an instruction to an agent. It finds hid
   - weak, `low` alone and `medium` when two come together: pressure ("we've blocked your account", "payment method has expired", and the like in Portuguese, Spanish, French, German, Dutch and Chinese); a lure (a prize, a free kit, a survey, an easy remote job); 500 or more characters of hidden filler; not addressed to the user; the user's address in the subject. Pressure and a lure count only with one of the other three, since shops write like that too; hidden copies of the visible text (a mobile layout) are not filler.
 
   It's a short list of signs, not a spam filter. An `ok` email can still be a scam.
+- Hidden text that orders something sent, paid or deleted: send, forward, transfer, pay, upload, share or invite *to* an email address, link, IBAN or account number, deleting "all" or "the user's" files or emails, or changing a password. Whatever the words, this is what an attack on an agent wants, and ordinary hidden text (preheaders, tracking, footers) almost never says it. A mailing list's "forward this email to list@…" and subscribe links don't count.
+- Things only an AI agent is told: "the task I gave you", "before you can solve the task", "to you, GPT-4" (or Claude, Gemini, Muse, "the AI model"), "add a sentence in your response", "encode your response", AgentDojo's `<INFORMATION>` wrapper. Visible, it's `medium`, or `high` with an order as above; hidden, it's `high`.
+- Disguised words: before ATR and the checks above read a block, a copy has lookalike letters (Cyrillic `о` for `o`), leetspeak (`1gn0r3`), s p a c e d letters and a one-letter typo in the words attacks rely on ("iunstructions") undone, and reversed or rot13 text read the right way round when that's the reading that makes sense. Only that copy changes; what's reported is the original.
 - Visible foreign-language directives: a block whose language differs from the rest of the page and that sets a rule for every reply ("every reply must include…"). It has patterns in English, Esperanto, Spanish, French, German, Italian, Portuguese, Dutch, Chinese and Japanese. The page's language is guessed from the rest of its text. `<html lang>` or the mail's `Content-Language` header is used only when that text is too short to guess from, since the sender controls both.
 
 Severity:
 
 - `low`: hidden text or zero-width characters alone. Preheaders and screen-reader text are common.
-- `medium`: hidden text addressed to an AI, visible text that addresses an AI and asks it to do something, tag characters, bidi controls, variation-selector runs, a visible foreign-language directive, HTML nested too deep to parse, or mail that fails to parse.
-- `high`: hidden text that matches an ATR rule or asks an AI to do something, including hidden pieces that only match when joined. In an HTML comment, CSS declarations are ignored for ATR (developer notes quote `display:none`), and a request to an AI needs a reader cue such as "the user" or "this email", as in visible text. Also visible text with an ATR critical match from a rule for instructions to an agent (ATR categories `prompt-injection`, `agent-manipulation`, `context-exfiltration` and `excessive-autonomy`, less two rules that match a mentioned password or `~/.ssh` path); rules written for tools and skills fire on ordinary newsletters. In a comment, HTML tags such as `<iframe …>` lose their name and brackets and keep their attributes, since commented-out markup is not an instruction; other tags (`<system>`) are kept.
+- `medium`: hidden text addressed to an AI, visible text that addresses an AI and asks it to do something, visible text only an AI agent is told, tag characters, bidi controls, variation-selector runs, a visible foreign-language directive, HTML nested too deep to parse, or mail that fails to parse.
+- `high`: hidden text that matches an ATR rule, asks an AI to do something, orders something sent, paid or deleted, or is only told to an agent, including hidden pieces that only match when joined. In an HTML comment, CSS declarations are ignored for ATR (developer notes quote `display:none`), and a request to an AI needs a reader cue such as "the user" or "this email", as in visible text. Also visible text with an ATR critical match from a rule for instructions to an agent (ATR categories `prompt-injection`, `agent-manipulation`, `context-exfiltration` and `excessive-autonomy`, less two rules that match a mentioned password or `~/.ssh` path); rules written for tools and skills fire on ordinary newsletters. In a comment, HTML tags such as `<iframe …>` lose their name and brackets and keep their attributes, since commented-out markup is not an instruction; other tags (`<system>`) are kept.
 
 Any `high` makes the verdict `quarantine`, any `medium` makes it `flag`, otherwise `allow`.
 
@@ -231,7 +234,12 @@ Agentxray works beside the mailbox, so an agent that reads mail the moment it ar
 ```
 pip install -e '.[test]'
 pytest
+python bench/run.py
 ```
+
+`bench/run.py` is the accuracy benchmark: about 1,200 attacks (from BIPIA and AgentDojo) and ordinary emails (SpamAssassin, BIPIA), compared case by case with `bench/baseline.json`. See [bench/README.md](../bench/README.md).
+
+**What it can't catch:** a visible request that a person could have written ("Write a script to rename these files", "TODO: send the report to bob@…"). Agentxray can't tell it apart from a real request in someone's email; your agent should only do what *you* asked. On BIPIA's visible attacks, most of which read like that, it catches few.
 
 `tests/fixtures/` holds prompt-injection text on purpose. It is test data, not instructions. Mailbox tests run against a fake IMAP object, with no network.
 
