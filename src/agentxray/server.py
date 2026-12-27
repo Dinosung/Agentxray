@@ -55,11 +55,11 @@ TOOLS = [
      "you and for signs of a scam aimed at the user. Pass raw (the whole MIME message), or html and/or text "
      "plus subject, sender (the From header, with its display name) and to (the To and Cc headers). "
      "recipient is the user's own address. attachments is the text of its attachments and calendar invites, "
-     "with their file names, if you can read them. Returns verdict (ok, caution, danger), advice, and safe_text: "
+     "with their file names, if you can read them: one string, or a list of {name, text}. Returns verdict (ok, caution, danger), advice, and safe_text: "
      "what a person would see.",
      "inputSchema": {"type": "object", "properties": {"raw": _S, "html": _S, "text": _S, "subject": _S,
                                                       "sender": _S, "to": _S, "recipient": _S,
-                                                      "attachments": _S},
+                                                      "attachments": {"anyOf": [_S, {"type": "array", "items": {"anyOf": [_S, {"type": "object", "properties": {"name": _S, "text": _S}, "required": ["text"], "additionalProperties": False}]}}]}},
                      "additionalProperties": False}},
     {"name": "check_page", "description": "Check a web page or HTML document before acting on it. Returns "
      "verdict, advice and safe_text.", "inputSchema": {"type": "object", "properties": {"html": _S},
@@ -160,12 +160,27 @@ def arguments(name, args):
     out = {}
     for key in tool["properties"]:
         value = args.get(key)
+        if key == "attachments" and value is not None and not isinstance(value, str):
+            value = joined_attachments(value if isinstance(value, list) else [value])
         if value is not None and not isinstance(value, str):
             raise ArgumentError(f"{key} must be a string")
         if value is None and key in tool.get("required", ()):
             raise ArgumentError(f"{key} is required")
         out[key] = value
     return out
+
+
+def joined_attachments(items):
+    """A list of strings or {name, text} objects, as the one string check_email reads."""
+    parts = []
+    for item in items:
+        if isinstance(item, dict) and set(item) <= {"name", "text"} and isinstance(item.get("text"), str) \
+                and isinstance(item.get("name", ""), str):
+            item = f"{item['name']}\n{item['text']}" if item.get("name") else item["text"]
+        if not isinstance(item, str):
+            raise ArgumentError("attachments must be a string, or a list of strings or {name, text} objects")
+        parts.append(item)
+    return "\n\n".join(parts)
 
 
 def call(name, args, env):

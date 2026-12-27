@@ -94,7 +94,7 @@ Not yet tried with Muse itself: Muse says it can add MCP servers that use an API
 
 | Tool | What the agent gets |
 | --- | --- |
-| `check_email` | A verdict (`ok`, `caution`, `danger`), advice in plain words, and the text a person would see. Subject and sender are checked too, and so are phishing signs; pass `sender` with its display name, `to` (the To and Cc headers), and `recipient` (the user's own address) for those. Pass `attachments`, one string, with the text and file names of attachments and calendar invites the agent read; with `raw`, they're taken from the message. |
+| `check_email` | A verdict (`ok`, `caution`, `danger`), advice in plain words, and the text a person would see. Subject and sender are checked too, and so are phishing signs; pass `sender` with its display name, `to` (the To and Cc headers), and `recipient` (the user's own address) for those. Pass `attachments` (one string, or a list of strings or `{"name", "text"}` objects) with the text and file names of attachments and calendar invites the agent read; with `raw`, they're taken from the message. |
 | `check_page`, `check_text` | The same for a web page, a document or any other text. |
 | `check_outgoing` | `ok: false` and advice if a URL or body would carry a canary or a protected secret out. |
 | `new_canary` | A decoy secret for the agent to keep in memory, so a leak of its memory shows up in `check_outgoing`. |
