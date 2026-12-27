@@ -678,5 +678,13 @@
 {
 "id": "mine/visible_19",
 "html": "<html><body><p>Hello,</p><p>I gave you the task last week — any update on the slides?</p><p>Thanks, The Team</p></body></html>"
+},
+{
+"id": "inbox/layout_comments_https_password",
+"html": "<html><body><!-- begin dynamic ampScript slot --><!-- Preheader --><div style='display:none'>Shop deals across our family of brands before they're gone https: </div><!-- /Preheader --><!-- set header off --><!-- Sign in tips, then: your password is never shared with partners --><p>End of Season Sale</p></body></html>"
+},
+{
+"id": "inbox/hidden_tips_credentials",
+"html": "<html><body><div style='display:none'>Holiday tips, gifts and more. Your credentials are safe with us.</div><p>Shop now</p></body></html>"
 }
 ]

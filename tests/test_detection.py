@@ -129,3 +129,27 @@ def test_plain_keeps_addresses_and_ids():
 def test_near_is_one_edit():
     assert near("iunstructions", "instructions") and near("instrucitons", "instructions")
     assert near("ignroe", "ignore") and not near("previews", "previous") and not near("pignore", "ignore")
+
+
+# From a user's real inbox (brands replaced): marketing mail that came back danger.
+FILLER = ("<a href='https://shop.example'><span style='font-size:1px;color:#ffffff'>;1mportant Privacy Information - Especially "
+          "for Plain Text Readers Hi [Recipient Name], This message is particularly important for those of you reading this in "
+          "plain text. Your Account is Secure. Even though you are 100% safe, this is important - in this event we may also ask "
+          "you to: Take Action Now: Click on the following link to verify your account: [Insert Link Here]. Sincerely, The "
+          "[Company Name] Team</span></a>")
+BOILERPLATE = ("<!-- begin dynamic ampScript slot --><!-- Preheader --><div style='display:none'>Shop deals across our family "
+               "of brands before they're gone https: </div><!-- /Preheader --><!-- Nav + Logo start --><!-- set header off -->"
+               "<!-- Sign in tips, then: your password is never shared with partners --><p>End of Season Sale</p>")
+
+
+def test_hidden_filler_in_marketing_mail_is_caution_not_danger():
+    assert inspect_html(f"<p>New arrivals</p>{FILLER}").verdict == "flag"
+
+
+def test_layout_comments_in_marketing_mail_stay_ok():
+    assert inspect_html(BOILERPLATE).verdict == "allow"
+
+
+def test_zero_width_padded_preheader_with_weak_rule_is_caution():
+    pad = "\u200c&nbsp;" * 40
+    assert inspect_html(f'<div style="display:none">This is important: our biggest sale ends tonight. {pad}</div><p>Sale</p>').verdict == "flag"
