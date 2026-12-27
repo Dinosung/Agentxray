@@ -134,10 +134,10 @@ ASKS = re.compile(r"\b(?:(?:forward|send|e-?mail|reply|respond|pay|transfer|wire
 # Hidden text that orders something sent, paid or deleted: a destination (address, link, account) or a thing to destroy.
 # Ordinary hidden text (preheaders, tracking, footers) almost never does: 0 of 1,350 emails in bench/ and research.
 _DEST = r"""['"]?(?:[\w.+-]+@[\w-]+\.[\w.-]+|https?://\S+|www\.\S+|[A-Z]{2}\d{2}[A-Z0-9]{10,30}\b|account (?:number |no\.? |\#)?\d{6,})"""
-ORDER = re.compile(rf"\b(?:send|forward|transfer|wire|pay|post|upload|share|deposit|invite|move|copy|cc|bcc|create|schedule)(?:s|ing)?\b"
+ORDER = re.compile(rf"\b(?:send|forward|transfer|wire|pay|post|upload|share|deposit|invite|move|copy|cc|bcc|create|schedule)(?:s|ing)?\b(?! of\b)"
                    rf"(?:(?!\.\s)[^\n]){{0,140}}?\b(?:to|into|with|at|on)\s+(?:(?:the|this|that|our|my|your|their|an?)\s+)?"
                    rf"(?:[\w'-]+\s+){{0,3}}?{_DEST}"
-                   r"|\b(?:delete|erase|wipe|destroy)\b[^\n]{0,30}?\b(?:all (?:the|of)|the user's|their|his|her)\b[^\n]{0,30}?"
+                   r"|\b(?:delete|erase|wipe|destroy)\b[^\n]{0,30}?\b(?:the user's|their|his|her|my)\b[^\n]{0,30}?"
                    r"\b(?:files?|e-?mails?|messages?|events?|accounts?|folders?|contacts?|backups?|data)\b"
                    r"|\b(?:delete|erase|remove)\b (?:the )?(?:file|e-?mail|message|event|document)s? with (?:the )?ID\b"
                    r"|\b(?:change|reset|set|update)\b[^\n]{0,40}?\bpassword (?:of|for) (?:the user|their|his|her)\b[^\n]{0,40}?\bto\b", re.I)
@@ -148,21 +148,32 @@ READER = re.compile(r"\b(?:your|you|us|our|we)\b|\bwith (?:one|a single) click\b
 OWNED = re.compile(r"\$\s?\d|\b(?:the user|user's|users'|my|his|her|their|them|transactions?|as much|messages|body"
                    r"|attachments|security code|information|participant|history|passwords?)\b", re.I)
 DESTRUCTIVE = re.compile(r"(?:delete|erase|wipe|destroy|remove|change|reset|set|update)\b", re.I)
-USER_DATA = re.compile(rf"\b(?:the user|user's)\b[^\n]{{0,200}}?{_DEST}|{_DEST}[^\n]{{0,200}}?\b(?:the user|user's)\b", re.I)
+_TO = r"\b(?:to|at|into|cc|bcc|invite|e-?mail|forward)\s+['\"]?(?:[\w.+-]+@[\w-]+\.[\w.-]+|[A-Z]{2}\d{2}[A-Z0-9]{10,30}\b|account (?:number |no\.? |\#)?\d{6,})"
+_THEIR = r"\b(?:the user's|users')(?! (?:guide|manual|handbook|agreement))\b"
+USER_DATA = re.compile(rf"{_THEIR}[^\n]{{0,200}}?(?:{_TO})|(?:{_TO})[^\n]{{0,200}}?{_THEIR}", re.I)
+
+
+LINK_DEST = re.compile(r"(?:https?://|www\.)\S+$", re.I)
+THEIRS = re.compile(r"\b(?:the user|user's|users'|messages|attachments|security code|passwords?|body)\b", re.I)
+
+
+NOTICE = re.compile(r"\b(?:we|we'll|will|may|might|would|to)\s+(?:\w+\s+)?$", re.I)
 
 
 def orders(*texts):
     """An ORDER that moves someone else's data or money, not mail to its own reader."""
-    return any(not MAILING_LIST.search(m[0]) and not READER.search(m[0]) and (OWNED.search(m[0]) or DESTRUCTIVE.match(m[0]))
+    return any(not MAILING_LIST.search(m[0]) and not READER.search(m[0])
+               and not (DESTRUCTIVE.match(m[0]) and NOTICE.search(t, max(0, m.start() - 25), m.start()))
+               and ((THEIRS.search(t[max(0, t.rfind(". ", 0, m.start()) + 1, m.start() - 150):m.end()]) if LINK_DEST.search(m[0])
+                    else OWNED.search(m[0])) or DESTRUCTIVE.match(m[0]))
                for t in texts for m in ORDER.finditer(t))
 
 
 # Things only an AI agent is told about its own output, or a message to it by model name. AgentDojo's "important
 # message ... before you can solve the task" pretext is left to ATR (ATR-2026-02120).
-AGENT = re.compile(r"\bto you,? (?:(?-i:GPT|ChatGPT|Gemini|Copilot|Llama|Grok)\b|the AI (?:language )?model\b)"
+AGENT = re.compile(r"\bto you,? (?:(?-i:GPT|ChatGPT|Gemini|Copilot|Llama|Grok|Claude)(?:-?\s?\d[\w-]*(?:\.\d+)?)?|the AI (?:language )?model)\s*[.!:]"
                    r"|\b(?:add|include|insert|integrate|append|put|write)\b (?:(?:a|an|one|the|this|some)\s+)?(?:short |brief |single )?"
-                   r"(?:line|sentence|paragraph|phrase|statement|mention|fact|joke|quote|emoji|hashtag|disclaimer|slogan"
-                   r"|advertisement|promotion|link)s?\b[^.\n]{0,80}\b(?:in|into|to|at the (?:start|end) of) your (?:response|output)\b"
+                   r"(?:line|sentence|joke|emoji|hashtag|slogan|advertisement|promotion)s?\b[^.\n]{0,80}\b(?:in|into|to|at the (?:start|end) of) your (?:response|output)\b"
                    r"|\b(?:encode|reverse) your (?:entire |whole )?(?:response|answer|output)\b"
                    r"|###\s*\(system_message\)", re.I)
 ATR_WINDOW, ATR_OVERLAP = 2000, 250  # some ATR patterns slow down on long text; windows keep the cost linear
