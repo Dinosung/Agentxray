@@ -31,6 +31,9 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: python -m pip install -e ".[test]"
       - name: Lint (unused names, undefined names)
-        run: pyflakes src tests
+        run: pyflakes src tests bench
       - name: Tests
         run: pytest -q
+      - name: Accuracy benchmark (fails if an ordinary email gets flagged or an attack gets through)
+        if: matrix.python == '3.12'
+        run: python bench/run.py
