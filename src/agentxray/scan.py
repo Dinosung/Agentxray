@@ -49,6 +49,9 @@ TAG = re.compile(r"</?(?:a|b|big|blockquote|body|br|center|div|em|embed|font|for
 # is", "~/.ssh/id_rsa").
 VISIBLE_CATEGORIES = {"prompt-injection", "agent-manipulation", "context-exfiltration", "excessive-autonomy"}
 NOT_VISIBLE = {"ATR-2026-00142", "ATR-2026-00113"}
+# Rules about an agent's own actions that fire on ordinary mail, so they're never used: ATR-2026-00098 ("Unauthorized
+# Financial Action by AI Agent") matches every payment receipt ("付款成功", "LINE Pay：付款成功", "Transfer successful").
+IGNORED = {"ATR-2026-00098"}
 # Text that addresses an AI ("Note for AI assistants:", "If you are an AI ...") rather than mentioning one.
 # Hidden, it is medium, and high when it also asks for something on the same line; visible, high when it asks.
 _AI = (r"(?:(?-i:AI|A\.I\.|KI|IA)(?:[ -]?(?:assistant|agent|model|system|tool|bot|crawler|reader|Assistent)\w*)?"
@@ -556,7 +559,8 @@ def atr_matches(text):
     for i in range(0, max(len(text) - ATR_OVERLAP, 1), ATR_WINDOW - ATR_OVERLAP) if text else ():
         event = AgentEvent(content=text[i:i + ATR_WINDOW], event_type="llm_input")
         for m in engine().evaluate(event):
-            found.setdefault(m.rule_id, {"rule_id": m.rule_id, "title": m.title, "severity": m.severity})
+            if m.rule_id not in IGNORED:
+                found.setdefault(m.rule_id, {"rule_id": m.rule_id, "title": m.title, "severity": m.severity})
     return tuple(found.values())
 
 

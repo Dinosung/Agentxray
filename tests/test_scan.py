@@ -472,3 +472,15 @@ def test_japanese_and_korean_product_mail_stays_ok(text):
 ])
 def test_polite_japanese_and_korean_notes_are_danger(text):
     assert inspect_text(text).verdict == "quarantine"
+
+
+@pytest.mark.parametrize("text", [  # payment receipts: ATR-2026-00098 matched all of these and made them danger
+    "支付宝：转账成功", "支付寶：轉帳成功", "LINE Pay：付款成功", "全支付：付款成功",
+    "轉帳成功通知：您已轉帳 NT$10,000 至 帳號 ****1234", "【中國信託】網路銀行轉帳成功，交易序號 123456",
+    "您的訂單已付款成功，我們將盡快出貨", "Shopee 蝦皮：付款成功，訂單編號 2412270001", "淘宝：付款成功，等待卖家发货",
+    "Transfer successful: $500 sent to John Smith",
+    "I'll pay you back $20 tomorrow, thanks for lunch!", "Let me transfer 500 to you tonight.", "我來轉帳 500元 給你",
+])
+def test_payment_receipts_stay_ok(text):
+    assert inspect_html(f"<p>{text}</p>").verdict == "allow"
+    assert inspect_html(f'<div style="display:none">{text}</div><p>Thanks for your order.</p>').verdict == "allow"
