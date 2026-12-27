@@ -161,23 +161,26 @@ def arguments(name, args):
     for key in tool["properties"]:
         value = args.get(key)
         if key == "attachments" and isinstance(value, list):
-            parts = []
-            for item in value:
-                if isinstance(item, str):
-                    parts.append(item)
-                elif (isinstance(item, dict) and set(item) <= {"name", "text"}
-                        and isinstance(item.get("text"), str)
-                        and isinstance(item.get("name", ""), str)):
-                    parts.append(f"Attachment: {item['name']}" + chr(10) + item["text"] if item.get("name") else item["text"])
-                else:
-                    raise ArgumentError("attachments must be a string or a list of strings or {name, text} objects")
-            value = (chr(10) * 2).join(parts)
+            value = joined_attachments(value)
         if value is not None and not isinstance(value, str):
             raise ArgumentError(f"{key} must be a string")
         if value is None and key in tool.get("required", ()):
             raise ArgumentError(f"{key} is required")
         out[key] = value
     return out
+
+
+def joined_attachments(items):
+    """A list of strings or {name, text} objects, as the one string check_email reads."""
+    parts = []
+    for item in items:
+        if isinstance(item, dict) and set(item) <= {"name", "text"} and isinstance(item.get("text"), str) \
+                and isinstance(item.get("name", ""), str):
+            item = f"{item['name']}\n{item['text']}" if item.get("name") else item["text"]
+        if not isinstance(item, str):
+            raise ArgumentError("attachments must be a string, or a list of strings or {name, text} objects")
+        parts.append(item)
+    return "\n\n".join(parts)
 
 
 def call(name, args, env):
