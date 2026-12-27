@@ -19,7 +19,10 @@ Issues marked [good first issue](https://github.com/Dinosung/Agentxray/labels/go
 git clone https://github.com/Dinosung/Agentxray && cd Agentxray
 python3 -m venv .venv && .venv/bin/pip install -e ".[test]"
 .venv/bin/pytest -q
+.venv/bin/pyflakes src tests
 ```
+
+The same tests run automatically on every pull request; a red ✗ on your PR means a test or the lint check failed, and the log shows which.
 
 Try one email: `.venv/bin/agentxray scan email.eml` or `.venv/bin/agentxray scan page.html`.
 
