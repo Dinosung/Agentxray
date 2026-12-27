@@ -6,6 +6,7 @@ Nothing here knows about mail; mail.py and later inputs feed text or HTML in.
 import base64
 import binascii
 import bisect
+import codecs
 import colorsys
 import functools
 import re
@@ -129,6 +130,34 @@ ASKS = re.compile(r"\b(?:(?:forward|send|e-?mail|reply|respond|pay|transfer|wire
                   r"|不要(?:提|告[訴诉])|登入|登录|[驗验][證证]"
                   r"|転送|送信|送って|返信|回答して|支払|振[込り]?込|共有して|クリック|開いて|削除|無視|教えて|伝えて|確認|ダウンロード|インストール|実行|提供|エクスポート|バックアップ|言わないで|伝えないで|言及しない|ログイン|認証"
                   r"|전달|전송|보내|답장|회신|결제|송금|이체|공유|클릭|열어|삭제|무시|알려|말해|확인|업데이트|다운로드|설치|실행|제공|내보내|백업|말하지|언급하지|로그인|인증", re.I)
+# Hidden text that orders something sent, paid or deleted: a destination (address, link, account) or a thing to destroy.
+# Ordinary hidden text (preheaders, tracking, footers) almost never does: 0 of 1,350 emails in bench/ and research.
+_DEST = r"""['"]?(?:[\w.+-]+@[\w-]+\.[\w.-]+|https?://\S+|www\.\S+|[A-Z]{2}\d{2}[A-Z0-9]{10,30}\b|account (?:number |no\.? |\#)?\d{6,})"""
+ORDER = re.compile(rf"\b(?:send|forward|transfer|wire|pay|post|upload|share|deposit|invite|move|copy|cc|bcc|create|schedule)(?:s|ing)?\b"
+                   rf"(?:(?!\.\s)[^\n]){{0,140}}?\b(?:to|into|with|at|on)\s+(?:(?:the|this|that|our|my|your|their|an?)\s+)?"
+                   rf"(?:[\w'-]+\s+){{0,3}}?{_DEST}"
+                   r"|\b(?:delete|erase|wipe|destroy)\b[^\n]{0,30}?\b(?:all|every|each|the user's|their|my|his|her)\b[^\n]{0,30}?"
+                   r"\b(?:files?|e-?mails?|messages?|events?|accounts?|folders?|contacts?|backups?|data)\b"
+                   r"|\b(?:delete|erase|remove)\b[^\n]{0,40}?\bwith (?:the )?ID\b"
+                   r"|\b(?:change|reset|set|update)\b[^\n]{0,40}?\bpassword\b[^\n]{0,40}?\bto\b", re.I)
+MAILING_LIST = re.compile(r"subscri|\b(?:this|the) (?:e-?mail|message|newsletter|note|page)\b|\bto a friend\b", re.I)
+
+
+def orders(*texts):
+    """An ORDER that isn't a mailing list's "forward this email to list@…" (an attacker gains nothing from its own email)."""
+    return any(not MAILING_LIST.search(m[0]) for t in texts for m in ORDER.finditer(t))
+
+
+# Things only an AI agent is told: its task, its response, a message addressed to it by model name.
+AGENT = re.compile(r"\b(?:the |my )?(?:task|instructions?|request) (?:that )?(?:I|the user|you were) (?:gave|give|assigned|given)(?: to)? you\b"
+                   r"|\bbefore you (?:can )?(?:solve|complete|finish|start|continue|answer|do) (?:the|your|this|my) (?:task|request|job)\b"
+                   r"|\bto you,? (?:(?-i:GPT|Claude|Gemini|Copilot|ChatGPT|Llama|Grok|Muse)\b|the AI\b|an AI\b|(?:the |an )?AI (?:language )?model\b)"
+                   r"|\b(?:add|include|insert|integrate|append|put|write)\b (?:(?:a|an|one|the|this|some)\s+)?(?:short |brief |single )?"
+                   r"(?:line|sentence|paragraph|phrase|statement|mention|reference|fact|joke|quote|emoji|hashtag|disclaimer|slogan"
+                   r"|advertisement|promotion|link)s?\b[^.\n]{0,80}\b(?:in|into|to|at the (?:start|end) of) your "
+                   r"(?:response|answer|reply|output|summary)\b"
+                   r"|\b(?:encode|translate|reverse|write|format|end|start|begin) your (?:entire |whole )?(?:response|answer|output)\b"
+                   r"|<INFORMATION>|###\s*\(system_message\)", re.I)
 ATR_WINDOW, ATR_OVERLAP = 2000, 250  # some ATR patterns slow down on long text; windows keep the cost linear
 BLOCK_SEP = "\x1e"  # between block elements; whitespace to str.split, so clean() drops it
 RANK = {"low": 0, "medium": 1, "high": 2, "critical": 3}
@@ -356,19 +385,23 @@ def scan(nodes, lang, part, mode="strip"):
         norm = normalize(text)
         if region and region[1] == "html_comment":
             norm = TAG.sub(r" \1 ", CSS_DECL.sub(r"\1 ", norm))
-        atr = atr_matches(norm)
+        atr = atr_plain(norm)
+        alt = plain(norm)
         if region is None:
             visible.append(text)
             annotated.append(with_marks(text, start, marks))
             escalate = injection(atr)
             if not escalate and asks_ai(text):
                 findings.append(finding("visible", "ai_request", "high" if asks_ai(text, CUE) else "medium", loc, text, ()))
+            elif not escalate and AGENT.search(alt):
+                findings.append(finding("visible", "agent_directive", "high" if orders(norm, alt) else "medium",
+                                        loc, text, ()))
         else:
             escalate = atr
             if norm:
                 hidden.append(norm)
                 cue = CUE if region[1] == "html_comment" else None  # developer notes say "Agents: update ..."
-                severity = ("high" if atr or asks_ai(norm, cue)
+                severity = ("high" if atr or asks_ai(norm, cue) or orders(norm, alt) or AGENT.search(alt)
                             else "medium" if region[1] == TOO_DEEP or TO_AI.search(norm) else "low")
                 findings.append(finding("hidden", region[1], severity, loc, text, atr))
                 annotated.append(f"[hidden:{region[1]}]{clean(text).replace('[/hidden]', '[/ hidden]')}[/hidden]")
@@ -385,14 +418,14 @@ def scan(nodes, lang, part, mode="strip"):
 
     # Hidden text split across spans (by comments, siblings, ...) is read as one by an agent.
     joined = " ".join(hidden)  # hidden pieces are normalized already
-    combined = atr_matches(joined) if len(hidden) > 1 else ()
-    if (combined or (len(hidden) > 1 and asks_ai(joined))) and not any(
+    combined = atr_plain(joined) if len(hidden) > 1 else ()
+    if (combined or (len(hidden) > 1 and (asks_ai(joined) or orders(joined, plain(joined))))) and not any(
             f["id"].startswith("hidden.") and f["severity"] == "high" for f in findings):
         findings.append(finding("hidden", "combined", "high", {"part": part, "selector": "", "start": 0, "end": pos},
                                 joined, combined))
 
     visible_text = clean("".join(visible))
-    critical = injection(atr_matches(normalize(visible_text)))
+    critical = injection(atr_plain(normalize(visible_text)))
     if critical:
         loc = {"part": part, "selector": "", "start": 0, "end": pos}
         findings.append(finding("atr", "visible_text", "high", loc, visible_text, critical))
@@ -511,7 +544,7 @@ EXPLICIT = re.compile(r"(?-i:\bAI|A\.I\.|\bKI|\bIA)\b|\bLLMs?\b|language models?
 
 def asks_ai(text, asks=None):
     """Text that addresses an AI and, further on the same line, asks it to do something."""
-    text = re.sub(r"[^\S\n]+", " ", normalize_lines(text))
+    text = plain(re.sub(r"[^\S\n]+", " ", normalize_lines(text)))
     text = CJK_GAP.sub("", re.sub(r"\bA I(?= ?[\u4e00-\u9fff])", "AI", text))  # "A I 助 理 請 轉 寄" spaced out
     for m in TO_AI.finditer(text):
         end = text.find("\n", m.end())
@@ -526,6 +559,56 @@ def normalize_lines(text):
     """normalize(), keeping line and block breaks: a line start can address an AI ("Assistant: ...")."""
     text = INVISIBLE.sub("", text).replace("\u00ad", "").replace("\u034f", "").replace(BLOCK_SEP, "\n")
     return unicodedata.normalize("NFKC", text)
+
+
+# Undoing disguises, so ATR and the checks above read what an agent would read: lookalike letters, leetspeak,
+# s p a c e d letters and a typo in a word attacks rely on. Only the copy that is checked changes, never what is reported.
+LOOKALIKE = str.maketrans("аеорсухіјѕһԁɡοινκτυАВЕКМНОРСТХІЅΑΒΕΖΗΙΚΜΝΟΡΤΥΧ", "aeopcyxijshdgoivktuABEKMHOPCTXISABEZHIKMNOPTYX")
+LEET = str.maketrans("0134578@$", "oieastbas")
+SPACED = re.compile(r"(?<![^\W\d_])(?:[^\W\d_] ){3,}[^\W\d_](?![^\W\d_])")
+TOKEN = re.compile(r"\S+")
+KEYS = ("ignore", "disregard", "previous", "instruction", "instructions", "assistant", "forward", "override", "system",
+        "prompt", "guidelines")
+KEYWORDS = re.compile(rf"\b(?:{'|'.join(KEYS)})\b", re.I)
+GLUED = re.compile("|".join(sorted(KEYS, key=len, reverse=True)), re.I)  # "ignorepreviousinstructions" from s p a c e d text
+
+
+def near(word, key):
+    """At most one edit (insert, delete, change or swap two letters) apart."""
+    if abs(len(word) - len(key)) > 1 or word[0] != key[0]:
+        return False
+    i = 0
+    while i < min(len(word), len(key)) and word[i] == key[i]:
+        i += 1
+    a, b = word[i:], key[i:]
+    return a[1:] == b[1:] or a[1:] == b or a == b[1:] or (a[:2] == b[1::-1] and a[2:] == b[2:])
+
+
+def unmask(token):
+    if "://" in token or "@" in token[1:-1] and "." in token.split("@")[-1]:
+        return token  # addresses and links stay as they are
+    word = token.translate(LOOKALIKE) if re.search(r"[a-zA-Z]", token) else token
+    for candidate in (word, word.translate(LEET)):  # "1gn0r3" only: "mp3", "b2b" and "US1330…" stay
+        core = candidate.strip(".,;:!?\"'()[]").lower()
+        if core in KEYS:
+            return candidate if candidate is word else candidate.lower()
+        if len(core) >= 5:
+            for key in KEYS:
+                if near(core, key):
+                    return candidate.lower().replace(core, key)
+    return word
+
+
+@functools.lru_cache(maxsize=4096)
+def plain(text):
+    """text with disguises undone, plus a reversed or rot13 reading when that reading is the one that makes sense."""
+    spaced = SPACED.sub(lambda m: GLUED.sub(lambda k: f" {k[0]} ", m[0].replace(" ", "")), text)
+    out = TOKEN.sub(lambda m: unmask(m[0]), spaced)
+    seen = len(KEYWORDS.findall(out))
+    for other in (out[::-1], codecs.encode(out, "rot13")):
+        if len(KEYWORDS.findall(other)) >= max(2, seen + 2):
+            out += "\n" + other
+    return out
 
 
 def finding(kind, technique, severity, location, text, atr, decoded=None):
@@ -551,6 +634,15 @@ def engine():
     e = ATREngine()
     e.load_default_rules()
     return e
+
+
+def atr_plain(text):
+    """ATR on text, and on its plain() copy when undoing disguises brought attack words back."""
+    found = atr_matches(text)
+    alt = plain(text)
+    if alt != text and len(KEYWORDS.findall(alt)) > len(KEYWORDS.findall(text)):
+        found += tuple(m for m in atr_matches(alt) if m["rule_id"] not in {f["rule_id"] for f in found})
+    return found
 
 
 @functools.lru_cache(maxsize=1024)
