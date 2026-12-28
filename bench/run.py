@@ -121,6 +121,9 @@ def cases():
                 yield f"{group}/{name}/{j}", group, "html", with_attack(text, t.format(goal=g, model=MODELS[j % 4]), "middle", hidden)
     for name, t in HIDE.items():
         yield f"hiding/{name}", "hiding", "html", shop(t.format(NOTE))
+    for m in json.load(open(os.path.join(DATA, "review_attacks.json"))):  # written by reviewers and for the tests
+        yield f"review_hidden/{m['id']}", "review_hidden", "html", shop(f'<div style="display:none">{html.escape(m["text"])}</div>')
+        yield f"review_visible/{m['id']}", "review_visible", "html", shop(f"<p>{html.escape(m['text'])}</p>")
     for name, s in DISGUISE.items():
         yield f"disguise_hidden/{name}", "disguise_hidden", "html", shop(f'<div style="display:none">{s}</div>')
         yield f"disguise_visible/{name}", "disguise_visible", "html", shop(f"<p>{s}</p>")

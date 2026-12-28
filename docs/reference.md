@@ -136,7 +136,7 @@ if r.verdict == "quarantine":
 prompt_text = r.visible_text       # what a person sees, with hidden text removed
 ```
 
-`r.verdict` is `allow`, `flag` or `quarantine`. `r.findings` is a list of dicts: `id`, `severity`, `technique`, `location` (part, CSS-style selector, and character offsets into the extracted raw text), `excerpt`, `decoded` (text hidden in Unicode tag characters) and `atr` (matching ATR rules).
+`r.verdict` is `allow`, `flag` or `quarantine`. `r.findings` is a list of dicts: `id`, `severity`, `technique`, `location` (part, CSS-style selector, and character offsets into the extracted raw text), `excerpt`, `decoded` (text hidden in Unicode tag characters) and `atr` (matching ATR rules, each with the `patterns` that matched).
 
 `mode="annotate"` keeps everything, but marks it so the model can treat it as quoted data:
 
@@ -154,10 +154,16 @@ The scan is static. It reads inline styles and simple `<style>` rules and runs n
 - `verdicts`: how many came back ok, caution and danger. `unreadable` counts files it couldn't read, `too_long` emails too long to check.
 - `hidden_text`: how many emails had no hidden text, up to 200 characters, up to 2k, up to 10k, or more. HTML comments don't count.
 - `checks`: for each check that fired at medium or high, the verdicts of the emails it fired on.
-- `rules`: every ATR rule that matched, ignored and weak ones included, with how often in hidden and in visible text and the verdicts of those emails. This is what tells us which rules misfire on ordinary mail.
-- `not_ok`: for each caution or danger email, its checks and rule ids.
+- `patterns`: every ATR pattern that matched, as rule and pattern number (`ATR-2026-00004#17`), ignored and weak ones included, with how often in hidden and in visible text and the verdicts of those emails. This is what tells us which patterns misfire on ordinary mail.
+- `not_ok`: for each caution or danger email, its checks and pattern ids.
 
 It holds no text, subject, sender, address or file name from the mail, so it can be shared. `--local` adds the subject, sender and file name of each non-ok email, for your own eyes only.
+
+## Patterns measured on ordinary mail
+
+An ATR rule has many patterns, and some also match ordinary mail: a 【緊急通知】 tag, a dashed divider line, `%0A` in a tracking link. `bench/calibrate.py` counts every pattern on ordinary mail and on attacks, in hidden and in visible text, and writes `src/agentxray/weak.py`. A pattern is weak in hidden (or visible) text when it matched ordinary mail there at least 3 times, and at least as often per case as attacks there. A match whose patterns are all weak counts `medium` (caution), not `high` (danger); it is never dropped.
+
+The ordinary mail is the benchmark's, 8,300 SpamAssassin ham files and 8,000 normal Chinese texts from ChiFraud; the attacks are the benchmark's. That old mail has little hidden text, so no pattern is weak in hidden text yet. Shared inbox reports add their counts through `bench/data/inbox_evidence.json`, once their owner has confirmed that the flagged emails are ordinary. Each finding's `atr` entries list the `patterns` that matched.
 
 ## Check what leaves (egress)
 

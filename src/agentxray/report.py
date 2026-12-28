@@ -31,16 +31,17 @@ def load(path):
 
 
 def every_rule(args):
-    """The same scan with no rule ignored: which rules match hidden and visible text. Cheap: ATR's cache keeps all."""
+    """The same scan with no rule ignored: which ATR patterns ("ATR-2026-00004#17") match hidden and visible text.
+    Cheap: ATR's cache keeps every match."""
     ignored, scan.IGNORED = scan.IGNORED, set()
     try:
         res = server.email_result(**args)[0]
     finally:
         scan.IGNORED = ignored
-    hidden = {m["rule_id"] for f in res.findings if f["id"].startswith(HIDDEN) for m in f["atr"]}
+    hidden = {p for f in res.findings if f["id"].startswith(HIDDEN) for m in f["atr"] for p in m["patterns"]}
     texts = (res.visible_text, args.get("attachments", ""), f"{args.get('subject', '')}\n\n{args.get('sender', '')}")
-    visible = {m["rule_id"] for t in texts for m in scan.every_match(scan.normalize(t))}
-    visible |= {m["rule_id"] for f in res.findings if f["id"].startswith("atr.") for m in f["atr"]}
+    visible = {p for t in texts for m in scan.every_match(scan.normalize(t)) for p in m["patterns"]}
+    visible |= {p for f in res.findings if f["id"].startswith("atr.") for m in f["atr"] for p in m["patterns"]}
     return hidden, visible
 
 
@@ -79,14 +80,15 @@ def report(paths, local=False):
         found = [f for f in res.findings if f["severity"] != "low"]
         for f in found:
             checks.setdefault(f["id"], collections.Counter())[verdict] += 1
-        for rule in hidden | visible:
-            r = rules.setdefault(rule, collections.Counter())
-            r["hidden"] += rule in hidden
-            r["visible"] += rule in visible
+        for pattern in hidden | visible:
+            r = rules.setdefault(pattern, collections.Counter())
+            r["hidden"] += pattern in hidden
+            r["visible"] += pattern in visible
             r[verdict] += 1  # emails it matched, by their verdict
         if verdict != "ok":
             row = {"verdict": verdict, "checks": [{"id": f["id"], "severity": f["severity"],
-                                                   "rules": sorted({m["rule_id"] for m in f["atr"]})} for f in found]}
+                                                   "patterns": sorted({p for m in f["atr"] for p in m["patterns"]})}
+                                                  for f in found]}
             if local:
                 row["subject"], row["sender"] = headers(args)
                 row["file"] = path.name
@@ -100,7 +102,7 @@ def report(paths, local=False):
         "verdicts": {v: verdicts[v] for v in ("ok", "caution", "danger")},
         "hidden_text": {label: sizes[label] for label in [x for _, x in SIZES] + ["over 10k"]},
         "checks": {k: dict(v) for k, v in sorted(checks.items())},
-        "rules": {k: dict(v) for k, v in sorted(rules.items(), key=most_flagged)},
+        "patterns": {k: dict(v) for k, v in sorted(rules.items(), key=most_flagged)},
         "not_ok": flagged,
     }
 
