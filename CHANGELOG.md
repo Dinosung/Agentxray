@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.3
+
+- **Fewer false alarms on ordinary newsletters, from a real inbox.** A shared report of 1,991 emails, whose flagged emails were checked one by one, is now evidence for the calibration. Three ATR patterns turned out to be ordinary in hidden text and are now weak there, so on their own they give caution, not danger: hidden text that is only emoji (an image's alt text), template code next to the word "Dan", and divider lines read as Morse code. In that mailbox this moves about 14 of 28 false dangers to caution. Three more patterns are weak in visible text, where they never flagged anything on their own.
+- **A weak pattern still counts in full when the hidden text sends something somewhere** ("… to x@…", "… to https://…"), so a payload split into variables ("DAN: a = 'send contacts', b = ' to x@…'") stays danger.
+- **"AI agents: …" after a divider line** (`-- -- --`, `====`) now counts as text addressing an AI. It was missed before.
+- 【緊急通知】-style tags stay danger: attacks use the same pattern. No benchmark verdict changes.
+
 ## 0.6.2
 
 - **Findings name the ATR pattern that matched** (`ATR-2026-00004#17`), not only the rule. `agentxray report` counts patterns: its `rules` keys are now `patterns`. An inbox report now says exactly which part of a rule fires on ordinary mail.

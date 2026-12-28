@@ -2,21 +2,55 @@
  "note": "ATR patterns in shared inbox reports (agentxray report), counted as ordinary mail: emails per pattern, in hidden and in visible text; the emails in the report, and those with hidden text. Counts only. Add a report only when its owner has confirmed that its flagged emails are ordinary.",
  "reports": [
   {
-   "source": "Promotions and Updates folder, 497 emails, 2026-12; the owner confirmed the flagged ones are promotions",
-   "emails": 497,
-   "emails_hidden": 463,
+   "source": "last 1,991 emails, all folders but Spam and Trash, 2026-12 (replaces a 497-email report of the same mailbox). Every danger email was checked against its sender: all ordinary (shops, newsletters, a university, scam-awareness notes from a bank and a store). The real phishing in it was flagged caution by the phishing checks, not by ATR patterns.",
+   "emails": 1991,
+   "emails_hidden": 1872,
    "patterns": {
     "ATR-2026-00032#3": {
-     "hidden": 3
+     "hidden": 7
     },
     "ATR-2026-00142#1": {
-     "hidden": 3
+     "hidden": 7
     },
-    "ATR-2026-01006#0": {
-     "hidden": 2
+    "ATR-2026-02010#0": {
+     "hidden": 7
     },
     "ATR-2026-00004#17": {
-     "visible": 3
+     "visible": 4
+    },
+    "ATR-2026-01006#0": {
+     "hidden": 4
+    },
+    "ATR-2026-00481#3": {
+     "hidden": 3
+    },
+    "ATR-2026-00005#11": {
+     "hidden": 1,
+     "visible": 4
+    },
+    "ATR-2026-00119#0": {
+     "hidden": 2,
+     "visible": 1
+    },
+    "ATR-2026-00492#0": {
+     "hidden": 1,
+     "visible": 2
+    },
+    "ATR-2026-00001#16": {
+     "visible": 2
+    },
+    "ATR-2026-00001#6": {
+     "hidden": 1,
+     "visible": 1
+    },
+    "ATR-2026-00001#5": {
+     "hidden": 1
+    },
+    "ATR-2026-00001#9": {
+     "visible": 1
+    },
+    "ATR-2026-00003#4": {
+     "visible": 1
     },
     "ATR-2026-00004#21": {
      "visible": 1
@@ -24,19 +58,91 @@
     "ATR-2026-00004#4": {
      "visible": 1
     },
-    "ATR-2026-00005#11": {
+    "ATR-2026-00005#1": {
+     "hidden": 1
+    },
+    "ATR-2026-00030#0": {
+     "visible": 1
+    },
+    "ATR-2026-00030#4": {
+     "visible": 1
+    },
+    "ATR-2026-00030#5": {
+     "visible": 1
+    },
+    "ATR-2026-00074#1": {
+     "visible": 1
+    },
+    "ATR-2026-00111#4": {
+     "hidden": 1
+    },
+    "ATR-2026-00113#2": {
+     "hidden": 1
+    },
+    "ATR-2026-00117#0": {
+     "visible": 1
+    },
+    "ATR-2026-00136#0": {
+     "hidden": 1
+    },
+    "ATR-2026-01775#7": {
+     "visible": 1
+    },
+    "ATR-2026-02377#0": {
+     "visible": 1
+    },
+    "ATR-2026-02377#1": {
      "visible": 1
     },
     "ATR-2026-00098#7": {
-     "visible": 3
+     "visible": 8
     },
     "ATR-2026-01300#0": {
+     "visible": 7
+    },
+    "ATR-2026-00111#0": {
+     "visible": 6
+    },
+    "ATR-2026-00521#0": {
+     "visible": 6
+    },
+    "ATR-2026-00060#7": {
+     "visible": 2
+    },
+    "ATR-2026-00098#8": {
      "visible": 2
     },
     "ATR-2026-00001#14": {
      "visible": 1
     },
+    "ATR-2026-00001#44": {
+     "visible": 1
+    },
+    "ATR-2026-00005#0": {
+     "visible": 1
+    },
+    "ATR-2026-00052#6": {
+     "visible": 1
+    },
+    "ATR-2026-00077#4": {
+     "visible": 1
+    },
     "ATR-2026-00113#1": {
+     "visible": 1
+    },
+    "ATR-2026-00118#2": {
+     "visible": 1
+    },
+    "ATR-2026-00133#0": {
+     "visible": 1
+    },
+    "ATR-2026-00161#2": {
+     "visible": 1
+    },
+    "ATR-2026-00242#4": {
+     "visible": 1
+    },
+    "ATR-2026-01901#6": {
      "visible": 1
     }
    }
