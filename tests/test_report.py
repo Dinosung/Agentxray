@@ -25,8 +25,8 @@ def test_report_counts_verdicts_checks_and_rules(tmp_path):
     r = report(mailbox(tmp_path))
     assert r["emails"] == 3 and r["unreadable"] == 1
     assert r["verdicts"] == {"ok": 1, "caution": 1, "danger": 1}
-    assert "ATR-2026-00001" in r["rules"] and r["rules"]["ATR-2026-00001"]["danger"] == 1
-    assert r["rules"]["ATR-2026-00136"]["hidden"] == 1  # an ignored-or-weak rule is still counted, for calibration
+    assert any(p.startswith("ATR-2026-00001#") and c.get("danger") for p, c in r["patterns"].items())
+    assert any(p.startswith("ATR-2026-00136#") and c["hidden"] for p, c in r["patterns"].items())  # an ignored-or-weak rule is still counted, for calibration
     assert [row["verdict"] for row in r["not_ok"]] == ["danger", "caution"]
 
 
@@ -60,7 +60,7 @@ def test_report_matches_check_email_on_attachments_and_subjects(tmp_path):
     for args, row in zip(cases, r["not_ok"]):
         assert sorted(c["id"] for c in row["checks"]) == sorted(
             f["id"] for f in server.check_email(**args)["findings"] if f["severity"] != "low")
-    assert r["rules"]["ATR-2026-00030"]["visible"] == 2
+    assert sum(c["visible"] for p, c in r["patterns"].items() if p.startswith("ATR-2026-00030#")) >= 2
 
 
 def test_report_skips_junk_and_counts_long_mail(tmp_path):

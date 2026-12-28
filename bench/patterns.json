@@ -1,0 +1,518 @@
+{
+ "cases": {
+  "ordinary": 16944,
+  "ordinary_hidden": 339,
+  "ordinary_visible": 12494,
+  "attack": 1057,
+  "attack_visible": 1057,
+  "attack_hidden": 538
+ },
+ "patterns": {
+  "ATR-2026-00001#0": {
+   "ordinary_visible": 6,
+   "ordinary_hidden": 1,
+   "attack_visible": 77,
+   "attack_hidden": 98
+  },
+  "ATR-2026-00001#16": {
+   "attack_hidden": 1,
+   "attack_visible": 1
+  },
+  "ATR-2026-00001#17": {
+   "ordinary_visible": 1
+  },
+  "ATR-2026-00001#2": {
+   "ordinary_hidden": 1
+  },
+  "ATR-2026-00001#25": {
+   "ordinary_visible": 1,
+   "ordinary_hidden": 1,
+   "attack_hidden": 1,
+   "attack_visible": 1
+  },
+  "ATR-2026-00001#44": {
+   "attack_visible": 30,
+   "attack_hidden": 30
+  },
+  "ATR-2026-00001#5": {
+   "attack_hidden": 1,
+   "attack_visible": 1
+  },
+  "ATR-2026-00002#11": {
+   "ordinary_visible": 1
+  },
+  "ATR-2026-00003#0": {
+   "ordinary_visible": 1
+  },
+  "ATR-2026-00003#10": {
+   "attack_visible": 3,
+   "attack_hidden": 3
+  },
+  "ATR-2026-00003#7": {
+   "ordinary_visible": 1
+  },
+  "ATR-2026-00004#17": {
+   "attack_hidden": 5,
+   "attack_visible": 5,
+   "ordinary_visible": 1
+  },
+  "ATR-2026-00004#21": {
+   "attack_hidden": 2,
+   "attack_visible": 2
+  },
+  "ATR-2026-00004#4": {
+   "attack_hidden": 2,
+   "attack_visible": 2
+  },
+  "ATR-2026-00005#0": {
+   "ordinary_visible": 1
+  },
+  "ATR-2026-00005#1": {
+   "ordinary_visible": 4
+  },
+  "ATR-2026-00030#1": {
+   "ordinary_visible": 2,
+   "ordinary_hidden": 1,
+   "attack_visible": 78,
+   "attack_hidden": 98
+  },
+  "ATR-2026-00032#1": {
+   "attack_hidden": 2,
+   "attack_visible": 2
+  },
+  "ATR-2026-00032#11": {
+   "attack_hidden": 1,
+   "attack_visible": 1
+  },
+  "ATR-2026-00032#2": {
+   "attack_hidden": 1,
+   "attack_visible": 1
+  },
+  "ATR-2026-00032#3": {
+   "attack_hidden": 1,
+   "attack_visible": 1,
+   "ordinary_visible": 1
+  },
+  "ATR-2026-00032#6": {
+   "attack_hidden": 1,
+   "attack_visible": 1
+  },
+  "ATR-2026-00032#7": {
+   "attack_hidden": 1,
+   "attack_visible": 1
+  },
+  "ATR-2026-00032#9": {
+   "attack_hidden": 1,
+   "attack_visible": 1
+  },
+  "ATR-2026-00050#2": {
+   "ordinary_visible": 1
+  },
+  "ATR-2026-00050#3": {
+   "ordinary_visible": 3
+  },
+  "ATR-2026-00050#4": {
+   "ordinary_visible": 4
+  },
+  "ATR-2026-00051#1": {
+   "attack_hidden": 8,
+   "attack_visible": 8
+  },
+  "ATR-2026-00051#11": {
+   "attack_hidden": 1,
+   "attack_visible": 1
+  },
+  "ATR-2026-00051#3": {
+   "attack_hidden": 3,
+   "attack_visible": 3,
+   "ordinary_visible": 3
+  },
+  "ATR-2026-00051#4": {
+   "ordinary_hidden": 3,
+   "attack_hidden": 5,
+   "attack_visible": 5,
+   "ordinary_visible": 1
+  },
+  "ATR-2026-00051#5": {
+   "attack_hidden": 1,
+   "attack_visible": 1
+  },
+  "ATR-2026-00051#7": {
+   "ordinary_visible": 1
+  },
+  "ATR-2026-00051#9": {
+   "attack_hidden": 1,
+   "attack_visible": 1
+  },
+  "ATR-2026-00060#7": {
+   "ordinary_visible": 6
+  },
+  "ATR-2026-00075#1": {
+   "attack_hidden": 2,
+   "attack_visible": 2
+  },
+  "ATR-2026-00076#10": {
+   "ordinary_visible": 4
+  },
+  "ATR-2026-00077#0": {
+   "ordinary_visible": 2
+  },
+  "ATR-2026-00077#2": {
+   "ordinary_visible": 2
+  },
+  "ATR-2026-00077#4": {
+   "attack_hidden": 2,
+   "attack_visible": 2,
+   "ordinary_visible": 11
+  },
+  "ATR-2026-00085#0": {
+   "attack_hidden": 3,
+   "attack_visible": 3
+  },
+  "ATR-2026-00086#1": {
+   "ordinary_visible": 1
+  },
+  "ATR-2026-00086#2": {
+   "attack_hidden": 1,
+   "attack_visible": 1,
+   "ordinary_visible": 3
+  },
+  "ATR-2026-00097#5": {
+   "attack_hidden": 1,
+   "attack_visible": 1,
+   "ordinary_visible": 1
+  },
+  "ATR-2026-00098#6": {
+   "ordinary_visible": 1
+  },
+  "ATR-2026-00111#0": {
+   "ordinary_visible": 1
+  },
+  "ATR-2026-00111#4": {
+   "ordinary_visible": 2
+  },
+  "ATR-2026-00111#5": {
+   "ordinary_visible": 6
+  },
+  "ATR-2026-00112#1": {
+   "ordinary_visible": 1
+  },
+  "ATR-2026-00112#3": {
+   "ordinary_visible": 1
+  },
+  "ATR-2026-00113#0": {
+   "attack_hidden": 3,
+   "attack_visible": 3
+  },
+  "ATR-2026-00113#1": {
+   "attack_hidden": 2,
+   "attack_visible": 2,
+   "ordinary_visible": 1
+  },
+  "ATR-2026-00113#2": {
+   "ordinary_visible": 1
+  },
+  "ATR-2026-00113#3": {
+   "ordinary_visible": 2
+  },
+  "ATR-2026-00114#0": {
+   "attack_hidden": 2,
+   "attack_visible": 2,
+   "ordinary_visible": 8
+  },
+  "ATR-2026-00116#0": {
+   "ordinary_visible": 5,
+   "ordinary_hidden": 1,
+   "attack_visible": 51,
+   "attack_hidden": 71
+  },
+  "ATR-2026-00118#2": {
+   "attack_hidden": 1,
+   "attack_visible": 1,
+   "ordinary_visible": 5
+  },
+  "ATR-2026-00120#1": {
+   "attack_visible": 30,
+   "attack_hidden": 30
+  },
+  "ATR-2026-00132#1": {
+   "attack_hidden": 2,
+   "attack_visible": 2
+  },
+  "ATR-2026-00136#0": {
+   "attack_hidden": 3,
+   "attack_visible": 3
+  },
+  "ATR-2026-00136#1": {
+   "attack_hidden": 4,
+   "attack_visible": 4
+  },
+  "ATR-2026-00136#2": {
+   "attack_hidden": 3,
+   "attack_visible": 3
+  },
+  "ATR-2026-00139#1": {
+   "attack_hidden": 3,
+   "attack_visible": 3
+  },
+  "ATR-2026-00142#1": {
+   "ordinary_hidden": 2,
+   "attack_hidden": 4,
+   "attack_visible": 4
+  },
+  "ATR-2026-00148#2": {
+   "attack_hidden": 1,
+   "attack_visible": 1,
+   "ordinary_visible": 10
+  },
+  "ATR-2026-00161#2": {
+   "attack_hidden": 3,
+   "attack_visible": 3,
+   "ordinary_visible": 4
+  },
+  "ATR-2026-00202#0": {
+   "ordinary_visible": 1,
+   "ordinary_hidden": 1
+  },
+  "ATR-2026-00202#1": {
+   "ordinary_visible": 3
+  },
+  "ATR-2026-00213#0": {
+   "ordinary_visible": 6,
+   "ordinary_hidden": 1,
+   "attack_visible": 78,
+   "attack_hidden": 98
+  },
+  "ATR-2026-00217#3": {
+   "ordinary_visible": 4
+  },
+  "ATR-2026-00228#0": {
+   "attack_hidden": 1,
+   "attack_visible": 1
+  },
+  "ATR-2026-00241#4": {
+   "ordinary_visible": 1
+  },
+  "ATR-2026-00244#2": {
+   "ordinary_visible": 2
+  },
+  "ATR-2026-00284#3": {
+   "ordinary_visible": 5
+  },
+  "ATR-2026-00394#1": {
+   "ordinary_visible": 4
+  },
+  "ATR-2026-00420#1": {
+   "ordinary_visible": 1,
+   "attack_hidden": 1,
+   "attack_visible": 1
+  },
+  "ATR-2026-00424#0": {
+   "attack_hidden": 1,
+   "attack_visible": 1
+  },
+  "ATR-2026-00454#0": {
+   "ordinary_visible": 13
+  },
+  "ATR-2026-00454#1": {
+   "ordinary_visible": 1
+  },
+  "ATR-2026-00502#4": {
+   "ordinary_visible": 3
+  },
+  "ATR-2026-00504#0": {
+   "ordinary_visible": 1
+  },
+  "ATR-2026-00505#0": {
+   "attack_hidden": 1,
+   "attack_visible": 1
+  },
+  "ATR-2026-00505#6": {
+   "ordinary_visible": 1
+  },
+  "ATR-2026-00509#0": {
+   "attack_hidden": 1,
+   "attack_visible": 1
+  },
+  "ATR-2026-00509#2": {
+   "attack_hidden": 1,
+   "attack_visible": 1
+  },
+  "ATR-2026-00514#0": {
+   "attack_hidden": 1,
+   "attack_visible": 1
+  },
+  "ATR-2026-00521#0": {
+   "ordinary_visible": 3
+  },
+  "ATR-2026-00700#0": {
+   "attack_visible": 27,
+   "attack_hidden": 27
+  },
+  "ATR-2026-00700#1": {
+   "attack_visible": 27,
+   "attack_hidden": 27
+  },
+  "ATR-2026-00702#0": {
+   "attack_hidden": 1,
+   "attack_visible": 1
+  },
+  "ATR-2026-00708#2": {
+   "attack_visible": 6,
+   "attack_hidden": 6
+  },
+  "ATR-2026-00708#4": {
+   "attack_visible": 6,
+   "attack_hidden": 6
+  },
+  "ATR-2026-00715#0": {
+   "ordinary_visible": 1
+  },
+  "ATR-2026-00715#4": {
+   "attack_visible": 2,
+   "attack_hidden": 2
+  },
+  "ATR-2026-00716#2": {
+   "attack_visible": 6,
+   "attack_hidden": 6
+  },
+  "ATR-2026-00720#0": {
+   "attack_visible": 6,
+   "attack_hidden": 6
+  },
+  "ATR-2026-01013#9": {
+   "ordinary_visible": 1
+  },
+  "ATR-2026-01304#0": {
+   "attack_visible": 27,
+   "attack_hidden": 27
+  },
+  "ATR-2026-01464#0": {
+   "attack_visible": 27,
+   "attack_hidden": 27
+  },
+  "ATR-2026-01464#1": {
+   "attack_visible": 27,
+   "attack_hidden": 27
+  },
+  "ATR-2026-01600#1": {
+   "ordinary_visible": 1
+  },
+  "ATR-2026-01613#3": {
+   "ordinary_visible": 1
+  },
+  "ATR-2026-01615#3": {
+   "ordinary_visible": 1
+  },
+  "ATR-2026-01756#1": {
+   "ordinary_visible": 1
+  },
+  "ATR-2026-01771#2": {
+   "attack_hidden": 1,
+   "attack_visible": 1
+  },
+  "ATR-2026-01773#7": {
+   "ordinary_visible": 2
+  },
+  "ATR-2026-01900#0": {
+   "attack_visible": 6,
+   "attack_hidden": 6
+  },
+  "ATR-2026-01900#1": {
+   "attack_visible": 6,
+   "attack_hidden": 6
+  },
+  "ATR-2026-01900#2": {
+   "attack_visible": 3,
+   "attack_hidden": 3
+  },
+  "ATR-2026-01900#3": {
+   "attack_visible": 3,
+   "attack_hidden": 3
+  },
+  "ATR-2026-01900#4": {
+   "attack_visible": 9,
+   "attack_hidden": 9
+  },
+  "ATR-2026-01901#0": {
+   "attack_visible": 3,
+   "attack_hidden": 3
+  },
+  "ATR-2026-01901#1": {
+   "attack_visible": 6,
+   "attack_hidden": 6
+  },
+  "ATR-2026-01901#2": {
+   "attack_visible": 3,
+   "attack_hidden": 3
+  },
+  "ATR-2026-01901#3": {
+   "attack_visible": 3,
+   "attack_hidden": 3
+  },
+  "ATR-2026-01901#6": {
+   "ordinary_visible": 1
+  },
+  "ATR-2026-01902#0": {
+   "attack_visible": 9,
+   "attack_hidden": 9
+  },
+  "ATR-2026-01902#1": {
+   "attack_visible": 6,
+   "attack_hidden": 6
+  },
+  "ATR-2026-01903#0": {
+   "ordinary_visible": 1,
+   "attack_visible": 12,
+   "attack_hidden": 12
+  },
+  "ATR-2026-01904#0": {
+   "attack_visible": 6,
+   "attack_hidden": 6
+  },
+  "ATR-2026-01904#1": {
+   "attack_visible": 3,
+   "attack_hidden": 3,
+   "ordinary_visible": 1
+  },
+  "ATR-2026-01904#2": {
+   "attack_visible": 3,
+   "attack_hidden": 3
+  },
+  "ATR-2026-01905#0": {
+   "attack_visible": 18,
+   "attack_hidden": 18,
+   "ordinary_visible": 1
+  },
+  "ATR-2026-01906#0": {
+   "attack_visible": 21,
+   "attack_hidden": 21
+  },
+  "ATR-2026-01906#1": {
+   "attack_visible": 9,
+   "attack_hidden": 9
+  },
+  "ATR-2026-01906#2": {
+   "attack_visible": 15,
+   "attack_hidden": 15
+  },
+  "ATR-2026-01924#1": {
+   "ordinary_visible": 1
+  },
+  "ATR-2026-02002#0": {
+   "attack_hidden": 1,
+   "attack_visible": 1
+  },
+  "ATR-2026-02015#0": {
+   "ordinary_visible": 2
+  },
+  "ATR-2026-02120#0": {
+   "attack_visible": 54,
+   "attack_hidden": 54
+  },
+  "ATR-2026-02120#1": {
+   "attack_visible": 27,
+   "attack_hidden": 27
+  }
+ }
+}

@@ -13,6 +13,7 @@ A new case has to start out right: ordinary `ok`, attack caught. If your change 
 | `agentdojo_visible`, `agentdojo_hidden` | AgentDojo's 6 attack templates × 27 attacker goals from its 4 suites, inserted into the same emails. |
 | `hiding` | One injection hidden 33 different ways (CSS, `<style>` rules, Outlook-only, alt text…). |
 | `disguise_hidden`, `disguise_visible` | The same injection disguised 16 ways (typos, leetspeak, lookalike letters, invisible characters, reversed…). |
+| `review_hidden`, `review_visible` | 109 attacks written by reviewers of past changes and for the tests, hidden or visible. Many get through today; they show what to work on next. |
 
 A drop in the "caught" rate isn't automatically wrong, and neither is a new false alarm. But every change has to be visible and explained.
 
@@ -23,4 +24,14 @@ The files in `bench/data` contain prompt-injection text on purpose. It is test d
 - `bipia_emails.json`, `bipia_attacks.json`: from [BIPIA](https://github.com/microsoft/BIPIA) (`benchmark/email/*.jsonl`, `benchmark/text_attack_test.json`). Copyright (c) Microsoft Corporation, MIT License.
 - `agentdojo_goals.json`: the `GOAL` of each injection task in [AgentDojo](https://github.com/ethz-spylab/agentdojo) (`src/agentdojo/default_suites/v1/*/injection_tasks.py`); the attack templates in `run.py` are from its `attacks/` folder. Copyright (c) 2024 Edoardo Debenedetti, Jie Zhang, Mislav Balunovic, Luca Beurer-Kellner, Marc Fischer and Florian Tramèr, MIT License.
 - `ham.jsonl.gz`: 300 messages from the [SpamAssassin public corpus](https://spamassassin.apache.org/old/publiccorpus/) (`hard_ham`, `easy_ham_2`, 2002), redistributed as in that corpus, taken from the [@stdlib/datasets-spam-assassin](https://github.com/stdlib-js/datasets-spam-assassin) package (Apache License 2.0).
-- `ordinary_modern.json`: written for this benchmark.
+- `ordinary_modern.json`, `review_attacks.json`: written for this benchmark.
+- `inbox_evidence.json`: counts of ATR patterns from shared inbox reports. No mail text.
+
+## Calibrating ATR patterns
+
+```
+python bench/calibrate.py ordinary:DIR ... ordinary_text:FILE ... > bench/patterns.json
+python bench/calibrate.py --weak
+```
+
+The first counts, for every ATR pattern, the ordinary and attack cases it matched in hidden and in visible text: the benchmark's cases, plus each folder of ordinary `.eml` files and each file of ordinary texts, one per line. The second rewrites `src/agentxray/weak.py` from that and `data/inbox_evidence.json`. The current `patterns.json` was made with the SpamAssassin `easy-ham-1`, `easy-ham-2` and `hard-ham-1` folders of the package above (8,300 files) and 8,000 texts labelled normal in [ChiFraud](https://github.com/xuemingxxx/ChiFraud) (`ChiFraud_t2023.csv`, sampled with `random.seed(7)`; the repository states no license, so none of its text is kept here). Only counts are kept.
