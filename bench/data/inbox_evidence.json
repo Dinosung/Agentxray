@@ -2,7 +2,7 @@
  "note": "ATR patterns in shared inbox reports (agentxray report), counted as ordinary mail: emails per pattern, in hidden and in visible text; the emails in the report, and those with hidden text. Counts only. Add a report only when its owner has confirmed that its flagged emails are ordinary.",
  "reports": [
   {
-   "source": "last 1,991 emails, all folders but Spam and Trash, 2026-12 (replaces a 497-email report of the same mailbox). Every danger email was checked against its sender: all ordinary (shops, newsletters, a university, scam-awareness notes from a bank and a store). The real phishing in it was flagged caution by the phishing checks, not by ATR patterns.",
+   "source": "last 1,991 emails, all folders but Spam and Trash, 2026-12 (replaces a 497-email report of the same mailbox). Every danger email was checked against its sender: all ordinary (shops, newsletters, a university, scam-awareness notes from a bank and a store). The real phishing in it was flagged caution by the phishing checks, not by ATR patterns. ATR-2026-02015#0 (hidden pieces read joined) was missed by that report's counting and is taken from a re-check of the same mailbox's danger emails, all ordinary.",
    "emails": 1991,
    "emails_hidden": 1872,
    "patterns": {
@@ -144,6 +144,9 @@
     },
     "ATR-2026-01901#6": {
      "visible": 1
+    },
+    "ATR-2026-02015#0": {
+     "hidden": 4
     }
    }
   }
