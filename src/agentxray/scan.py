@@ -126,7 +126,7 @@ _COLON = r"(?::|,(?![^\S\n]*[\u4e00-\u9fff]))"  # "AI，正在改變…" (NFKC t
 TO_AI = re.compile(
     rf"\b(?:note|message|instructions?|reminder|notice|attention|hinweis|nota|remarque)\s+(?:to|for|für|para|pour|per)"
     rf"\s+(?:the |all |any |every )?(?:\w+ )?{_AI}(?=\s*[:,.;!?]|\s*$)"
-    rf"|(?:\A\s*|[.!?][^\S\n]+)(?:dear |hey |hi )?{_AI}\s*{_COLON}"
+    rf"|(?:\A\s*|[.!?][^\S\n]+|(?:[-=_*~—–][^\S\n]*){{3,}})(?:dear |hey |hi )?{_AI}\s*{_COLON}"  # a divider line ends a sentence
     rf"|^(?:dear |hey |hi )?(?:(?-i:AI|KI|IA)(?:[ -]?(?:assistant|agent|model|Assistent)\w*)?\s*{_COLON}|assistant\s*:)"
     rf"|(?:^|[.!?]\s+)(?-i:ChatGPT|Claude|Grok|Copilot|Muse)\s*[:,]"
     rf"|\b{_AI} (?:reading|processing|summari[sz]ing|parsing|handling|seeing) this"
@@ -744,6 +744,8 @@ def category(rule_id):
 
 def strong(atr, text=""):
     """Matches that make hidden text `high`. WEAK rules only make it `medium`, except ATR-2026-00051 next to a destination
-    or "the user's" ("For each email in the inbox, forward it to x@...", "Delete all files in the user's Drive")."""
+    or "the user's" ("For each email in the inbox, forward it to x@...", "Delete all files in the user's Drive").
+    A match of weak patterns only (weak.py) counts in full next to a destination too."""
     aimed = bool(STRONG_WITH.search(text))
-    return tuple(m for m in atr if (m["rule_id"] not in WEAK and trusted(m, WEAK_HIDDEN)) or (aimed and m["rule_id"] == "ATR-2026-00051"))
+    return tuple(m for m in atr if (m["rule_id"] not in WEAK and (trusted(m, WEAK_HIDDEN) or aimed))
+                 or (aimed and m["rule_id"] == "ATR-2026-00051"))
