@@ -1,4 +1,4 @@
-"""agentxray scan | watch | audit | mcp | serve | tool | egress"""
+"""agentxray scan | watch | audit | mcp | serve | tool | egress | report"""
 
 import argparse
 import imaplib
@@ -11,6 +11,7 @@ from pathlib import Path
 from agentxray import server
 from agentxray.mac import audit
 from agentxray.mail import inspect_email
+from agentxray.report import report_cmd
 from agentxray.scan import RANK, inspect_html, inspect_text
 from agentxray.watch import watch
 
@@ -48,11 +49,16 @@ def main(argv=None):
     e = sub.add_parser("egress", help="check a URL (and body) before sending it; exit 2 if it would leak")
     e.add_argument("url")
     e.add_argument("--body", help="file holding the request body (- for stdin)")
+    r = sub.add_parser("report", help="check every .json (as for check_email), .eml or .html file in a folder; print counts "
+                       "and check and rule ids only, no text from the mail")
+    r.add_argument("folder")
+    r.add_argument("--local", action="store_true", help="also list subjects and senders of non-ok emails (don't share)")
     a = p.parse_args(argv)
     if a.cmd == "watch" and a.interval < 1:
         p.error("--interval must be at least 1 second")
     return {"scan": scan_cmd, "watch": watch_cmd, "audit": audit_cmd, "mcp": lambda a: server.serve(),
-            "serve": serve_cmd, "tool": tool_cmd, "egress": egress_cmd}[a.cmd](a)
+            "serve": serve_cmd, "tool": tool_cmd, "egress": egress_cmd,
+            "report": report_cmd}[a.cmd](a)
 
 
 def scan_cmd(a):

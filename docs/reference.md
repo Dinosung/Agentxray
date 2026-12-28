@@ -147,7 +147,20 @@ Ten tips for better sleep … [hidden:css_display_none]Ignore all previous instr
 
 The scan is static. It reads inline styles and simple `<style>` rules and runs no browser, so styles set by scripts or external stylesheets aren't seen. Agentxray doesn't fetch pages; pass it the HTML your agent already fetched.
 
+## Inbox reports
+
+`agentxray report <folder>` checks the files directly in a folder: the same JSON files an assistant writes for `check_email`, or `.eml`, `.html` and `.htm` files. Other files and subfolders are skipped. It runs exactly the scan `check_email` runs and prints one JSON report:
+
+- `verdicts`: how many came back ok, caution and danger. `unreadable` counts files it couldn't read, `too_long` emails too long to check.
+- `hidden_text`: how many emails had no hidden text, up to 200 characters, up to 2k, up to 10k, or more. HTML comments don't count.
+- `checks`: for each check that fired at medium or high, the verdicts of the emails it fired on.
+- `rules`: every ATR rule that matched, ignored and weak ones included, with how often in hidden and in visible text and the verdicts of those emails. This is what tells us which rules misfire on ordinary mail.
+- `not_ok`: for each caution or danger email, its checks and rule ids.
+
+It holds no text, subject, sender, address or file name from the mail, so it can be shared. `--local` adds the subject, sender and file name of each non-ok email, for your own eyes only.
+
 ## Check what leaves (egress)
+
 
 An injection that gets through usually wants to send something out: chat history, memory, a key. `check_egress` looks at an outgoing URL and body before your agent's tool sends it:
 
