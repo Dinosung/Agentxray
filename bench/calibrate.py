@@ -7,7 +7,7 @@ The first counts, for every pattern ("ATR-2026-00004#17"), the benchmark's cases
 ordinary .eml files and each file of ordinary texts (one per line). Every rule is read, the ignored ones too.
 
 --weak marks a pattern weak in hidden (or visible) text when it matched at least MIN ordinary cases there, and
-ordinary cases there at least as often, per case, as attacks there. A match whose patterns are all weak counts one
+ordinary cases there at least as often as attacks there, per case that has such text. A match whose patterns are all weak counts one
 level lower: `medium` (caution), not `high` (danger). It is never dropped. Shared inbox reports add ordinary counts
 through bench/data/inbox_evidence.json.
 
@@ -22,8 +22,8 @@ sys.path.insert(0, os.path.join(HERE, "..", "src"))
 from run import cases  # noqa: E402
 from agentxray import inspect_html, inspect_text, scan  # noqa: E402
 from agentxray.mail import inspect_email  # noqa: E402
+from agentxray.report import pattern_sets, unfiltered  # noqa: E402
 
-HIDDEN = ("hidden.", "unicode.unicode_tags")
 COUNTS = os.path.join(HERE, "patterns.json")
 EVIDENCE = os.path.join(HERE, "data", "inbox_evidence.json")
 WEAK = os.path.join(HERE, "..", "src", "agentxray", "weak.py")
@@ -32,13 +32,13 @@ MIN = 3  # ordinary matches before a pattern can be weak
 
 def patterns(case):
     _, group, kind, data = case
-    scan.IGNORED = set()
-    res = (inspect_email(data if isinstance(data, bytes) else data.encode("utf-8", "replace")) if kind == "raw"
-           else inspect_text(data) if kind == "text" else inspect_html(data))
-    hidden = {p for f in res.findings if f["id"].startswith(HIDDEN) for m in f["atr"] for p in m["patterns"]}
-    visible = {p for m in scan.atr_plain(scan.normalize(res.visible_text)) for p in m["patterns"]}
+    with unfiltered():
+        res = (inspect_email(data if isinstance(data, bytes) else data.encode("utf-8", "replace")) if kind == "raw"
+               else inspect_text(data) if kind == "text" else inspect_html(data))
+        hidden, visible = pattern_sets(res)
     scan.every_match.cache_clear()
-    return "ordinary" if group.startswith("ordinary") else "attack", sorted(hidden), sorted(visible)
+    has = {"hidden": any(f["id"].startswith("hidden.") for f in res.findings), "visible": bool(res.visible_text.strip())}
+    return "ordinary" if group.startswith("ordinary") else "attack", has, sorted(hidden), sorted(visible)
 
 
 def extra(specs):
@@ -61,8 +61,9 @@ def count(specs):
     counts = collections.defaultdict(collections.Counter)
     total = collections.Counter()
     with ProcessPoolExecutor() as pool:
-        for side, hidden, visible in pool.map(patterns, list(cases()) + list(extra(specs)), chunksize=16):
+        for side, has, hidden, visible in pool.map(patterns, list(cases()) + list(extra(specs)), chunksize=16):
             total[side] += 1
+            total.update(f"{side}_{where}" for where, yes in has.items() if yes)
             for p in hidden:
                 counts[p][f"{side}_hidden"] += 1
             for p in visible:
@@ -78,9 +79,10 @@ def load(path):
 def weak():
     measured = load(COUNTS)
     seen = collections.defaultdict(collections.Counter, {p: collections.Counter(c) for p, c in measured["patterns"].items()})
-    ordinary, attacks = measured["cases"]["ordinary"], measured["cases"]["attack"]
+    cases = collections.Counter(measured["cases"])  # cases with hidden, and with visible, text: the rates' denominators
     for report in load(EVIDENCE)["reports"]:
-        ordinary += report["emails"]
+        cases.update({"ordinary": report["emails"], "ordinary_hidden": report["emails_hidden"],
+                      "ordinary_visible": report["emails"]})
         for p, c in report["patterns"].items():
             seen[p].update({f"ordinary_{where}": n for where, n in c.items()})
     out = {"hidden": {}, "visible": {}}
@@ -89,12 +91,12 @@ def weak():
             continue
         for where in out:
             o, a = c[f"ordinary_{where}"], c[f"attack_{where}"]
-            if o >= MIN and o / ordinary >= a / attacks:
+            if o >= MIN and o / cases[f"ordinary_{where}"] >= a / cases[f"attack_{where}"]:
                 out[where][p] = (o, a)
     with open(WEAK, "w") as f:
         f.write(f'"""ATR patterns that match ordinary mail, in hidden or in visible text, at least {MIN} times and at least as\n'
                 "often per case as attacks there: pattern -> (ordinary, attacks). A match whose patterns are all weak counts\n"
-                f"`medium`, not `high`. Measured on {ordinary} ordinary cases and {attacks} attacks.\n"
+                f"`medium`, not `high`. Measured on {cases['ordinary']} ordinary cases and {cases['attack']} attacks.\n"
                 'Written by bench/calibrate.py --weak. Do not edit by hand."""\n')
         for where, d in out.items():
             f.write(f"\nWEAK_{where.upper()} = {{\n" + "".join(f'    "{p}": {n},\n' for p, n in d.items()) + "}\n")

@@ -4,6 +4,7 @@ often per case as attacks there: pattern -> (ordinary, attacks). A match whose p
 Written by bench/calibrate.py --weak. Do not edit by hand."""
 
 WEAK_HIDDEN = {
+    "ATR-2026-00032#3": (3, 1),
 }
 
 WEAK_VISIBLE = {

@@ -683,7 +683,7 @@ def atr_plain(text):
         for m in atr_matches(alt):
             if m["rule_id"] in seen:  # keep the patterns the plain copy adds
                 f = found[seen[m["rule_id"]]]
-                found[seen[m["rule_id"]]] = {**f, "patterns": tuple(sorted(set(f["patterns"]) | set(m["patterns"])))}
+                found[seen[m["rule_id"]]] = {**f, "patterns": by_number(set(f["patterns"]) | set(m["patterns"]))}
             else:
                 found.append(m)
         found = tuple(found)
@@ -702,7 +702,7 @@ def every_match(text):
         event = AgentEvent(content=text[i:i + ATR_WINDOW], event_type="llm_input")
         for m in engine().evaluate(event):
             seen = found.setdefault(m.rule_id, {"rule_id": m.rule_id, "title": m.title, "severity": m.severity, "patterns": ()})
-            seen["patterns"] = tuple(sorted(set(seen["patterns"]) | {pattern_number(m.rule_id, p) for p in m.matched_patterns}))
+            seen["patterns"] = by_number(set(seen["patterns"]) | {pattern_number(m.rule_id, p) for p in m.matched_patterns})
     return tuple(found.values())
 
 
@@ -710,6 +710,10 @@ def every_match(text):
 def pattern_numbers(rule_id):
     rule = next(r for r in engine().rules if r.id == rule_id)
     return {c.value: n for n, c in enumerate(rule.conditions)}
+
+
+def by_number(patterns):
+    return tuple(sorted(patterns, key=lambda p: (p.split("#")[0], int(p.split("#")[1]) if p.split("#")[1].isdigit() else -1)))
 
 
 def pattern_number(rule_id, pattern):
@@ -729,7 +733,7 @@ def injection(atr):
 def trusted(m, weak):
     """A match counts in full unless every pattern it matched is weak where it was found: one that matches ordinary
     mail there at least as often as attacks (src/agentxray/weak.py, measured by bench/calibrate.py). A weak match
-    still counts, one level lower: `medium`, not `high`."""
+    still counts, one level lower: `medium`, not `high`. pyatr names the patterns of every match it returns."""
     return any(p not in weak for p in m["patterns"])
 
 

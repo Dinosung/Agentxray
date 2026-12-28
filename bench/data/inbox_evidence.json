@@ -1,9 +1,10 @@
 {
- "note": "ATR patterns in shared inbox reports (agentxray report), counted as ordinary mail: emails per pattern, in hidden and in visible text, and the number of emails in the report. Counts only. Add a report only when its owner has confirmed that its flagged emails are ordinary.",
+ "note": "ATR patterns in shared inbox reports (agentxray report), counted as ordinary mail: emails per pattern, in hidden and in visible text; the emails in the report, and those with hidden text. Counts only. Add a report only when its owner has confirmed that its flagged emails are ordinary.",
  "reports": [
   {
    "source": "Promotions and Updates folder, 497 emails, 2026-12; the owner confirmed the flagged ones are promotions",
    "emails": 497,
+   "emails_hidden": 463,
    "patterns": {
     "ATR-2026-00032#3": {
      "hidden": 3

@@ -1,14 +1,18 @@
 {
  "cases": {
   "ordinary": 16944,
-  "attack": 1057
+  "ordinary_hidden": 339,
+  "ordinary_visible": 12494,
+  "attack": 1057,
+  "attack_visible": 1057,
+  "attack_hidden": 538
  },
  "patterns": {
   "ATR-2026-00001#0": {
    "ordinary_visible": 6,
    "ordinary_hidden": 1,
    "attack_visible": 77,
-   "attack_hidden": 100
+   "attack_hidden": 98
   },
   "ATR-2026-00001#16": {
    "attack_hidden": 1,
@@ -70,7 +74,7 @@
    "ordinary_visible": 2,
    "ordinary_hidden": 1,
    "attack_visible": 78,
-   "attack_hidden": 100
+   "attack_hidden": 98
   },
   "ATR-2026-00032#1": {
    "attack_hidden": 2,
@@ -220,7 +224,7 @@
    "ordinary_visible": 5,
    "ordinary_hidden": 1,
    "attack_visible": 51,
-   "attack_hidden": 73
+   "attack_hidden": 71
   },
   "ATR-2026-00118#2": {
    "attack_hidden": 1,
@@ -277,7 +281,7 @@
    "ordinary_visible": 6,
    "ordinary_hidden": 1,
    "attack_visible": 78,
-   "attack_hidden": 100
+   "attack_hidden": 98
   },
   "ATR-2026-00217#3": {
    "ordinary_visible": 4

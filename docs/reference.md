@@ -161,9 +161,9 @@ It holds no text, subject, sender, address or file name from the mail, so it can
 
 ## Patterns measured on ordinary mail
 
-An ATR rule has many patterns, and some also match ordinary mail: a 【緊急通知】 tag, a dashed divider line, `%0A` in a tracking link. `bench/calibrate.py` counts every pattern on ordinary mail and on attacks, in hidden and in visible text, and writes `src/agentxray/weak.py`. A pattern is weak in hidden (or visible) text when it matched ordinary mail there at least 3 times, and at least as often per case as attacks there. A match whose patterns are all weak counts `medium` (caution), not `high` (danger); it is never dropped.
+An ATR rule has many patterns, and some also match ordinary mail: a bracketed 【緊急通知】 tag, template code in a hidden block. `bench/calibrate.py` counts every pattern on ordinary mail and on attacks, in hidden and in visible text, and writes `src/agentxray/weak.py`. A pattern is weak in hidden (or visible) text when it matched ordinary mail there at least 3 times, and at least as often as attacks there, per email that has such text. A match whose patterns are all weak counts `medium` (caution), not `high` (danger); it is never dropped.
 
-The ordinary mail is the benchmark's, 8,300 SpamAssassin ham files and 8,000 normal Chinese texts from ChiFraud; the attacks are the benchmark's. That old mail has little hidden text, so no pattern is weak in hidden text yet. Shared inbox reports add their counts through `bench/data/inbox_evidence.json`, once their owner has confirmed that the flagged emails are ordinary. Each finding's `atr` entries list the `patterns` that matched.
+The ordinary mail is the benchmark's, 8,300 SpamAssassin ham files and 8,000 normal Chinese texts from ChiFraud; the attacks are the benchmark's. That old mail has little hidden text, so no pattern is weak in hidden text yet, and today's calibration changes no verdict. A pattern that attacks use as often as ordinary mail, like the 【系統】 tag, stays strong. Shared inbox reports add their counts through `bench/data/inbox_evidence.json`, once their owner has confirmed that the flagged emails are ordinary. Each finding's `atr` entries list the `patterns` that matched.
 
 ## Check what leaves (egress)
 

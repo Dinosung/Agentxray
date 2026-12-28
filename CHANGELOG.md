@@ -2,9 +2,9 @@
 
 ## 0.6.2
 
-- **Findings name the ATR pattern that matched** (`ATR-2026-00004#17`), not only the rule, and `agentxray report` counts patterns. An inbox report now says exactly which part of a rule fires on ordinary mail.
-- **ATR patterns are measured** on 17,441 ordinary emails and texts and 1,057 attacks (`bench/calibrate.py`). A pattern that matched ordinary mail at least 3 times, and at least as often per case as attacks, in hidden or in visible text, is weak there: a match that is only weak counts `caution`, not `danger`. Nothing is dropped. Today 13 patterns are weak in visible text and none in hidden text, which changes no benchmark verdict. Shared inbox reports add their counts (`bench/data/inbox_evidence.json`), so more reports mean fewer false alarms.
-- **109 attacks written by reviewers** are in the benchmark, including ones a looser calibration let through. About half of the hidden ones get through today, on 0.6.1 too: that is the next thing to work on.
+- **Findings name the ATR pattern that matched** (`ATR-2026-00004#17`), not only the rule. `agentxray report` counts patterns: its `rules` keys are now `patterns`. An inbox report now says exactly which part of a rule fires on ordinary mail.
+- **ATR patterns are measured** on 17,441 ordinary emails and texts and 1,057 attacks (`bench/calibrate.py`). A pattern that matched ordinary mail at least 3 times, and at least as often per email as attacks, in hidden or in visible text, is weak there: a match that is only weak counts `caution`, not `danger`. Nothing is dropped. This changes no verdict yet: no pattern is weak in hidden text, and the ones weak in visible text are never used to flag it. Old public mail has little hidden text, so the evidence has to come from shared inbox reports (`bench/data/inbox_evidence.json`).
+- **109 attacks written by reviewers** are in the benchmark, including ones a looser version of this change let through. About half of the hidden ones get through today, on 0.6.1 too: that is the next thing to work on.
 - When undoing disguises finds more patterns of a rule already matched, they are kept.
 
 ## 0.6.1

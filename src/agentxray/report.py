@@ -3,6 +3,7 @@
 No text, subject, sender, address or file name from the mail is in it (unless --local), so it can be shared."""
 
 import collections
+import contextlib
 import email
 import email.policy
 import json
@@ -33,15 +34,27 @@ def load(path):
 def every_rule(args):
     """The same scan with no rule ignored: which ATR patterns ("ATR-2026-00004#17") match hidden and visible text.
     Cheap: ATR's cache keeps every match."""
-    ignored, scan.IGNORED = scan.IGNORED, set()
-    try:
+    with unfiltered():
         res = server.email_result(**args)[0]
+        return pattern_sets(res, (args.get("attachments", ""), f"{args.get('subject', '')}\n\n{args.get('sender', '')}"))
+
+
+@contextlib.contextmanager
+def unfiltered():
+    """Scan with no rule ignored and no pattern weak, so every match is seen and counted where it was found."""
+    saved = scan.IGNORED, scan.WEAK_HIDDEN, scan.WEAK_VISIBLE
+    scan.IGNORED, scan.WEAK_HIDDEN, scan.WEAK_VISIBLE = set(), {}, {}
+    try:
+        yield
     finally:
-        scan.IGNORED = ignored
-    hidden = {p for f in res.findings if f["id"].startswith(HIDDEN) for m in f["atr"] for p in m["patterns"]}
-    texts = (res.visible_text, args.get("attachments", ""), f"{args.get('subject', '')}\n\n{args.get('sender', '')}")
-    visible = {p for t in texts for m in scan.every_match(scan.normalize(t)) for p in m["patterns"]}
-    visible |= {p for f in res.findings if f["id"].startswith("atr.") for m in f["atr"] for p in m["patterns"]}
+        scan.IGNORED, scan.WEAK_HIDDEN, scan.WEAK_VISIBLE = saved
+
+
+def pattern_sets(res, more=()):
+    """The ATR patterns that matched hidden text and visible text (and `more` visible texts), read as the scan reads them.
+    Shared with bench/calibrate.py, so inbox reports and the calibration count the same way."""
+    hidden = {p for f in res.findings if f["id"].startswith("hidden.") for m in f["atr"] for p in m["patterns"]}
+    visible = {p for t in (res.visible_text, *more) for m in scan.atr_plain(scan.normalize(t)) for p in m["patterns"]}
     return hidden, visible
 
 
