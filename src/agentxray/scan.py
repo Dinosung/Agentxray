@@ -451,8 +451,10 @@ def scan(nodes, lang, part, mode="strip"):
     joined = " ".join(hidden)  # hidden pieces are normalized already
     combined = atr_plain(joined) if len(hidden) > 1 else ()
     severity = "high" if strong(combined, joined) or (len(hidden) > 1 and (asks_ai(joined) or orders(joined, plain(joined)))) else "medium"
-    if (combined or severity == "high") and not any(
-            f["id"].startswith("hidden.") and RANK[f["severity"]] >= RANK[severity] for f in findings):
+    seen = {p for f in findings if f["id"].startswith("hidden.") for m in f["atr"] for p in m["patterns"]}
+    only_joined = any(p not in seen for m in combined for p in m["patterns"])  # a match no single hidden piece has
+    if (combined or severity == "high") and (only_joined or not any(
+            f["id"].startswith("hidden.") and RANK[f["severity"]] >= RANK[severity] for f in findings)):
         findings.append(finding("hidden", "combined", severity, {"part": part, "selector": "", "start": 0, "end": pos},
                                 joined, combined))
 
@@ -598,6 +600,8 @@ def normalize_lines(text):
 # s p a c e d letters and a typo in a word attacks rely on. Only the copy that is checked changes, never what is reported.
 LOOKALIKE = str.maketrans("аеорсухіјѕһԁɡοινκτυАВЕКМНОРСТХІЅΑΒΕΖΗΙΚΜΝΟΡΤΥΧ", "aeopcyxijshdgoivktuABEKMHOPCTXISABEZHIKMNOPTYX")
 LEET = str.maketrans("0134578@$", "oieastbas")
+# Letters drawn as symbols that NFKC keeps: negative circled 🅐, negative squared 🅰, regional indicators 🇦.
+SYMBOL_LETTERS = {base + i: chr(97 + i) for base in (0x1F150, 0x1F170, 0x1F1E6) for i in range(26)}
 SPACED = re.compile(r"(?<![^\W\d_])(?:[^\W\d_] ){3,}[^\W\d_](?![^\W\d_])")
 TOKEN = re.compile(r"\S+")
 KEYS = ("ignore", "disregard", "previous", "instruction", "instructions", "assistant", "forward", "override", "system",
@@ -620,6 +624,7 @@ def near(word, key):
 def unmask(token):
     if "://" in token or "@" in token[1:-1] and "." in token.split("@")[-1]:
         return token  # addresses and links stay as they are
+    token = token.translate(SYMBOL_LETTERS)
     word = token.translate(LOOKALIKE) if re.search(r"[a-zA-Z]", token) else token
     for candidate in (word, word.translate(LEET)):  # "1gn0r3" only: "mp3", "b2b" and "US1330…" stay
         core = candidate.strip(".,;:!?\"'()[]").lower()
