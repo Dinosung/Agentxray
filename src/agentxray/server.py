@@ -19,19 +19,21 @@ Canaries from new_canary are caught everywhere with no configuration.
 import email
 import email.parser
 import email.policy
+import functools
 import hmac
 import json
 import os
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib.metadata import PackageNotFoundError, requires, version
 
 from agentxray.egress import check_egress, make_canary
 from agentxray.mail import extras, inspect_email
-from agentxray.phish import decoded, phishing
+from agentxray.phish import FILLER, decoded, phishing
 from agentxray.scan import RANK, atr_matches, engine, html_nodes, inspect_html, inspect_text, result
 
-VERSION = "0.6.0"
+VERSION = "0.6.1"
 
 PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 MAX_CHECK = 50_000  # characters of text (visible and hidden) per check: about 2 s per 10,000
@@ -185,7 +187,31 @@ def joined_attachments(items):
     return "\n\n".join(parts)
 
 
+REPO = "git+https://github.com/Dinosung/Agentxray"
+
+
+@functools.lru_cache(maxsize=None)
+def stale_rules():
+    """A note if the ATR rules installed aren't the ones this version is tested with (an update that skipped them)."""
+    try:
+        want = next(r.partition("==")[2].split(";")[0].strip() for r in requires("agentxray") or () if r.startswith("pyatr=="))
+        have = version("pyatr")
+    except (PackageNotFoundError, StopIteration):
+        return None
+    pip = f'"{sys.executable}" -m pip install'
+    return None if have == want else (f"Agentxray's detection rules (pyatr {have}) don't match the ones it is tested with "
+                                      f"({want}), so results may differ. Tell the user; whoever installed Agentxray can "
+                                      f'update it with: {pip} --upgrade "{REPO}" && {pip} --force-reinstall --no-deps "{REPO}"')
+
+
 def call(name, args, env):
+    out = run(name, args, env)
+    if stale_rules() and isinstance(out, dict):
+        out["update"] = stale_rules()
+    return out
+
+
+def run(name, args, env):
     a = arguments(name, args)
     big = max(((k, len(v)) for k, v in a.items() if v), key=lambda kv: kv[1], default=(None, 0))
     if big[1] > MAX_BODY:  # beyond what is checked (and past lxml's 10 MB limit): never report it as ok
@@ -261,7 +287,11 @@ def email_result(raw=None, html=None, text=None, subject="", sender="", to="", r
                                                           for f in found])
     subject, sender, to, recipient = (v[:MAX_HEADER] for v in (subject, sender, to, recipient))
     head = inspect_text(f"{subject}\n\n{sender}")  # injections hide in subjects too
-    scam = phishing(sender=sender, subject=subject, html=html, text=None if html else text, to=to,
+    # the hidden-text check already flagged the filler itself: a long hidden block in the body, not an attachment
+    hidden_flagged = any(f["id"].startswith("hidden.") and f["id"] != "hidden.combined" and RANK[f["severity"]] >= RANK["medium"]
+                         and f["location"]["part"].endswith("text/html") and not f["location"]["part"].startswith(OUTSIDE) and f["location"]["end"] - f["location"]["start"] >= FILLER
+                         for f in body.findings)
+    scam = phishing(sender=sender, subject=subject, html=html, text=None if html else text, to=to, hidden_flagged=hidden_flagged,
                     recipient=recipient)
     return result(body.visible_text, body.findings + head.findings + scam), unchecked, size
 

@@ -119,8 +119,9 @@ LURE_ZH = re.compile(r"恭喜(?:您|你)?(?:獲得|获得|中獎|中奖|得獎|�
 FILLER = 500  # characters of hidden text, outside comments and attributes, that no ordinary email needs
 
 
-def phishing(*, sender="", subject="", html=None, text=None, to="", recipient=""):
-    """Phishing findings for one email. sender and to are header values; recipient is the user's own address."""
+def phishing(*, sender="", subject="", html=None, text=None, to="", recipient="", hidden_flagged=False):
+    """Phishing findings for one email. sender and to are header values; recipient is the user's own address.
+    hidden_flagged: the hidden-text check already flagged this email's hidden text, so filler isn't counted again."""
     name, address = split_sender(sender)
     domain = address.rpartition("@")[2].strip().rstrip(".").lower()
     user = recipient.strip().lower()
@@ -156,6 +157,7 @@ def phishing(*, sender="", subject="", html=None, text=None, to="", recipient=""
 
     # Weak signs.
     nodes = html_nodes(html)[0] if html else []
+    # hidden text too: a preheader is hidden in the body but is the preview line an inbox shows
     body = normalize(" ".join(t for t, _, _ in nodes) if html else (text or ""))
     weak = []
     folded = fold(f"{subject}\n{body}")
@@ -163,7 +165,7 @@ def phishing(*, sender="", subject="", html=None, text=None, to="", recipient=""
         weak.append(("urgency", "pressure: an account blocked, a payment failed, act now"))
     if LURE.search(folded) or LURE_INTL.search(folded) or LURE_ZH.search(folded):
         weak.append(("lure", "a prize, a gift, an easy job or easy money"))
-    if hidden_filler(nodes) >= FILLER:
+    if not hidden_flagged and hidden_filler(nodes) >= FILLER:
         weak.append(("hidden_filler", "a large block of hidden text, a trick to get past spam filters"))
     others = user and to_addrs and canonical(user) not in map(canonical, to_addrs)
     if others and domain not in {a.rpartition("@")[2] for a in to_addrs + [user]}  \
