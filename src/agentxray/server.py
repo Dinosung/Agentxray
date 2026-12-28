@@ -124,7 +124,7 @@ def handle(msg, env):
     if method == "initialize":
         version = params.get("protocolVersion")
         out = {"protocolVersion": version if version in PROTOCOLS else PROTOCOLS[0],
-               "capabilities": {"tools": {}}, "serverInfo": {"name": "agentxray", "version": "0.5.2"},
+               "capabilities": {"tools": {}}, "serverInfo": {"name": "agentxray", "version": "0.5.3"},
                "instructions": INSTRUCTIONS}
     elif method == "ping":
         out = {}
