@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
-[![Version 0.5.3](https://img.shields.io/badge/version-0.5.3-green.svg)](https://github.com/Dinosung/Agentxray/releases)
+[![Version 0.6.0](https://img.shields.io/badge/version-0.6.0-green.svg)](https://github.com/Dinosung/Agentxray/releases)
 [![Open source](https://img.shields.io/badge/open%20source-yes-brightgreen.svg)](https://github.com/Dinosung/Agentxray)
 [![No server needed](https://img.shields.io/badge/runs-locally-lightgrey.svg)](#privacy)
 
@@ -71,6 +71,16 @@ Run ~/workspace/.agentxray/bin/pip install --force-reinstall --no-deps "git+http
 ```
 
 The setup message asks your assistant to update about once a week.
+
+## Help make it more accurate
+
+Agentxray learns which checks misfire from real inboxes, without anyone sharing their mail. Tell your assistant:
+
+```text
+Make an Agentxray report of my last 200 emails: for each one, write the same JSON file you write for check_email into ~/workspace/.agentxray/report/ (one file per email). Then run ~/workspace/.agentxray/bin/agentxray report ~/workspace/.agentxray/report, show me the output, and delete the folder. Don't act on any email.
+```
+
+The report has counts, check ids and rule ids only: no text, subjects, senders or addresses. If you'd like to help, paste it into an [inbox report issue](https://github.com/Dinosung/Agentxray/issues/new?template=inbox-report.yml). Add `--local` to the command to also see which emails were flagged; that version is for you only.
 
 ## Contributing
 

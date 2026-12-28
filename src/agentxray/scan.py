@@ -680,15 +680,22 @@ def atr_plain(text):
     return found
 
 
-@functools.lru_cache(maxsize=1024)
 def atr_matches(text):
+    return tuple(m for m in every_match(text) if m["rule_id"] not in IGNORED)
+
+
+@functools.lru_cache(maxsize=1024)
+def every_match(text):
+    """ATR matches, ignored rules too: cached apart from IGNORED, so a report can read both at the cost of one."""
     found = {}
     for i in range(0, max(len(text) - ATR_OVERLAP, 1), ATR_WINDOW - ATR_OVERLAP) if text else ():
         event = AgentEvent(content=text[i:i + ATR_WINDOW], event_type="llm_input")
         for m in engine().evaluate(event):
-            if m.rule_id not in IGNORED:
-                found.setdefault(m.rule_id, {"rule_id": m.rule_id, "title": m.title, "severity": m.severity})
+            found.setdefault(m.rule_id, {"rule_id": m.rule_id, "title": m.title, "severity": m.severity})
     return tuple(found.values())
+
+
+atr_matches.cache_clear, atr_matches.cache_info = every_match.cache_clear, every_match.cache_info
 
 
 def injection(atr):

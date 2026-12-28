@@ -1,0 +1,21 @@
+name: Inbox report
+description: Share an `agentxray report` of your inbox (counts and ids only), to help tune the checks.
+title: "Inbox report: "
+labels: ["inbox report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks! Paste the output of `agentxray report` **without** `--local`. Its first line should say "Counts and ids only".
+  - type: textarea
+    id: report
+    attributes:
+      label: The report
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything Agentxray got wrong?
+      description: For example "the 2 caution emails were ordinary newsletters" or "one danger email really was a scam". No names or addresses, please.
