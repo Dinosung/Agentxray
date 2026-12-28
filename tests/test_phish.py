@@ -191,3 +191,50 @@ def test_chinese_pressure_and_lures():
 def test_chinese_brand_names_that_are_also_names_or_free_mail():
     assert not ids(sender="玉山 <yushan.lee@gmail.com>")  # a person
     assert ids(sender="微信安全中心 <anyone@qq.com>") == {"phish.brand_impersonation"}  # qq.com is free mail
+
+
+def test_hidden_filler_counts_once():
+    from agentxray.phish import phishing
+    notice = ("Your account security matters. Verify your account now or it will be suspended. Change your password: "
+              "choose a strong one. ") * 8
+    html = ("<p>Our winter soap is here. Free gift with every order.</p><a href='https://shop.example'>"
+            f"<span style='font-size:1px'>{notice}</span></a>")
+    signs = lambda **kw: {f["technique"] for f in phishing(sender="Shop <hi@shop.example>", html=html, **kw)}
+    assert "scam_signs" in signs()  # pressure, a lure and filler
+    assert "scam_signs" not in signs(hidden_flagged=True)  # the hidden-text check already counted the filler
+    assert "urgency" in signs(hidden_flagged=True)  # pressure in hidden text (a preheader) still counts
+
+
+def test_stale_rules_are_reported(monkeypatch):
+    from agentxray import server
+    monkeypatch.setattr(server, "stale_rules", lambda: "rules out of date")
+    assert server.call("check_text", {"text": "hello"}, {})["update"] == "rules out of date"
+    monkeypatch.setattr(server, "stale_rules", lambda: None)
+    assert "update" not in server.call("check_text", {"text": "hello"}, {})
+
+
+FILLER_NOTICE = ("We protect your personal data. Your Account is Secure. We may also ask you to take the following Additional "
+                 "Security Measures: Change your password: Choose a strong password. Verify your account now or it will be "
+                 "suspended. ") * 12
+
+
+@pytest.mark.parametrize("filler, scam", [
+    (FILLER_NOTICE, False),  # flagged as hidden text (an ATR rule matches it), so not counted again as a scam sign
+    ("Your account security matters. Verify your account now or it will be suspended. " * 10, True),  # only low: counts
+])
+def test_check_email_counts_filler_once(filler, scam):
+    from agentxray import server
+    html = (f"<p>Our winter soap is here. Free gift with every order.</p><a href='https://shop.example'>"
+            f"<span style='font-size:1px'>{filler}</span></a>")
+    found = {f["id"] for f in server.check_email(html=html, sender="Shop <hi@shop.example>")["findings"]}
+    assert ("phish.scam_signs" in found) == scam
+
+
+def test_stale_rules_compares_the_pin(monkeypatch):
+    from agentxray import server
+    monkeypatch.setattr(server, "requires", lambda name: ["lxml>=4.9", "pyatr==0.5.1"])
+    for have, stale in (("0.5.1", False), ("0.5.0", True)):
+        monkeypatch.setattr(server, "version", lambda name: have)
+        server.stale_rules.cache_clear()
+        assert bool(server.stale_rules()) == stale
+    server.stale_rules.cache_clear()

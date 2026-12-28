@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.1
+
+- **Everyone runs the rules we test.** pyatr is pinned to the exact version the benchmark runs on (0.5.1). The old update command never updated pyatr, so some installs kept older rules. The new one updates both:
+  `~/workspace/.agentxray/bin/pip install --upgrade "git+https://github.com/Dinosung/Agentxray" && ~/workspace/.agentxray/bin/pip install --force-reinstall --no-deps "git+https://github.com/Dinosung/Agentxray"`.
+  If the installed rules don't match, every check result carries an `update` field saying so, with the command for that install, so installs that keep using the old command get told.
+- **One piece of evidence counts once.** Hidden filler no longer counts toward scam signs when the hidden-text check has already flagged a long hidden block in the email's body, so a newsletter's hidden template filler isn't counted twice. This can't lower any verdict below `caution`: the hidden-text finding is still there. (Reading pressure and lures from visible text only was tried and dropped: it missed 135 of 12,864 real phishing emails, whose pressure sits in a preheader, the preview line an inbox shows.)
+
 ## 0.6.0
 
 - **New: `agentxray report <folder>`** checks every email in a folder (the same JSON files an assistant writes for `check_email`, or `.eml` and `.html` files) and prints counts only: verdicts, which checks fired, how much hidden text there was, and which ATR rules matched, including ignored and weak ones. It contains no text, subjects, senders or addresses from the mail, so people can share it to help tune Agentxray; `--local` adds subjects and senders of flagged emails for your own eyes. See "Help make it more accurate" in the README.
