@@ -28,6 +28,8 @@ def test_report_counts_verdicts_checks_and_rules(tmp_path):
     assert any(p.startswith("ATR-2026-00001#") and c.get("danger") for p, c in r["patterns"].items())
     assert any(p.startswith("ATR-2026-00136#") and c["hidden"] for p, c in r["patterns"].items())  # an ignored-or-weak rule is still counted, for calibration
     assert [row["verdict"] for row in r["not_ok"]] == ["danger", "caution"]
+    assert r["harms"] == {"send": 1}  # what made the email danger, by name
+    assert any(c.get("harm") == "send" for c in r["not_ok"][0]["checks"])
 
 
 def test_report_holds_no_text_from_the_mail(tmp_path):

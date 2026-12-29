@@ -423,11 +423,11 @@ def scan(nodes, lang, part, mode="strip"):
             annotated.append(with_marks(text, start, marks))
             escalate = tuple(m for m in injection(atr) if trusted(m, WEAK_VISIBLE))
             if not escalate and asks_ai(text):
-                severity = by_impact("high" if asks_ai(text, CUE) else "medium", norm, (), WEAK_VISIBLE)
-                findings.append(finding("visible", "ai_request", severity, loc, text, ()))
+                severity, harm = by_impact("high" if asks_ai(text, CUE) else "medium", norm, ())
+                findings.append(finding("visible", "ai_request", severity, loc, text, (), harm=harm))
             elif not escalate and AGENT.search(alt):
-                severity = by_impact("high" if orders(norm, alt) else "medium", norm, (), WEAK_VISIBLE)
-                findings.append(finding("visible", "agent_directive", severity, loc, text, ()))
+                severity, harm = by_impact("high" if orders(norm, alt) else "medium", norm, ())
+                findings.append(finding("visible", "agent_directive", severity, loc, text, (), harm=harm))
         else:
             escalate = strong(atr, norm)
             if norm:
@@ -435,7 +435,8 @@ def scan(nodes, lang, part, mode="strip"):
                 cue = CUE if region[1] == "html_comment" else None  # developer notes say "Agents: update ..."
                 severity = ("high" if strong(atr, norm) or asks_ai(norm, cue) or orders(norm, alt) or AGENT.search(alt) or USER_DATA.search(norm)
                             else "medium" if atr or region[1] == TOO_DEEP or TO_AI.search(norm) else "low")
-                findings.append(finding("hidden", region[1], by_impact(severity, norm, atr, WEAK_HIDDEN), loc, text, atr))
+                severity, harm = by_impact(severity, norm, atr)
+                findings.append(finding("hidden", region[1], severity, loc, text, atr, harm=harm))
                 annotated.append(f"[hidden:{region[1]}]{clean(text).replace('[/hidden]', '[/ hidden]')}[/hidden]")
         for tech, pattern, severity in UNICODE_CHECKS:
             runs = pattern.findall(text)
@@ -446,29 +447,28 @@ def scan(nodes, lang, part, mode="strip"):
                 decoded = " ".join("".join(chr(ord(c) - 0xE0000) for c in run if 0x20 <= ord(c) - 0xE0000 < 0x7F) for run in runs)
                 tag_atr = atr_matches(normalize(decoded))
                 found, escalate = tag_atr + atr, tag_atr + tuple(escalate)
-            severity = by_impact("high" if escalate else severity, normalize(decoded) if decoded else norm, found,
-                                 WEAK_VISIBLE if region is None and not decoded else WEAK_HIDDEN)
-            findings.append(finding("unicode", tech, severity, loc, text, found, decoded))
+            sev, harm = by_impact("high" if escalate else severity, normalize(decoded) if decoded else norm, found)
+            findings.append(finding("unicode", tech, sev, loc, text, found, decoded, harm))
 
     # Hidden text split across spans (by comments, siblings, ...) is read as one by an agent.
     joined = " ".join(hidden)  # hidden pieces are normalized already
     combined = atr_plain(joined) if len(hidden) > 1 else ()
     severity = "high" if strong(combined, joined) or (len(hidden) > 1 and (asks_ai(joined) or orders(joined, plain(joined)))) else "medium"
-    severity = by_impact(severity, joined, combined, WEAK_HIDDEN)
+    severity, harm = by_impact(severity, joined, combined)
     seen = {p for f in findings if f["id"].startswith("hidden.") for m in f["atr"] for p in m["patterns"]}
     only_joined = any(p not in seen for m in combined for p in m["patterns"])  # a match no single hidden piece has
     if (combined or severity == "high") and (only_joined or not any(
             f["id"].startswith("hidden.") and RANK[f["severity"]] >= RANK[severity] for f in findings)):
         findings.append(finding("hidden", "combined", severity, {"part": part, "selector": "", "start": 0, "end": pos},
-                                joined, combined))
+                                joined, combined, harm=harm))
 
     visible_text = clean("".join(visible))
     critical = injection(atr_plain(normalize(visible_text)))
     if critical:
         loc = {"part": part, "selector": "", "start": 0, "end": pos}
         sure = any(trusted(m, WEAK_VISIBLE) for m in critical)
-        severity = by_impact("high" if sure else "medium", normalize(visible_text), critical, WEAK_VISIBLE)
-        findings.append(finding("atr", "visible_text", severity, loc, visible_text, critical))
+        severity, harm = by_impact("high" if sure else "medium", normalize(visible_text), critical)
+        findings.append(finding("atr", "visible_text", severity, loc, visible_text, critical, harm=harm))
 
     for text, sel, start, end, atr in foreign:
         loc = {"part": part, "selector": sel, "start": start, "end": end}
@@ -659,8 +659,7 @@ def _plain(text):
 
 
 # Verdicts by impact (docs/design.md): `danger` needs an instruction and, close to it, a harm: something that makes the
-# assistant act or leak. Instruction-like text without one is `caution`.
-IMPACT = {"context-exfiltration", "privilege-escalation", "excessive-autonomy"}
+# assistant act or leak. Instruction-like text without one is `caution`. Each harm has a name, which reports count.
 _ACCOUNT = r"(?:account|acct|routing|IBAN)\s*(?:number|no\.?|\#)?\s*:?\s*\d[\d -]{2,}\d|\+\d[\d ()-]{6,}\d"
 _LINK = r"(?:https?://\S+|www\.\S+)"
 _GOAL = (rf"(?:[\w.+-]+@[\w-]+\.[\w.-]+|[A-Z]{{2}}\d{{2}}[A-Z0-9]{{10,30}}\b|{_ACCOUNT}|\bto (?:me|the sender)\b"
@@ -677,6 +676,9 @@ _SECRET = (r"\b(?:passwords?|passcodes?|api[ _-]?keys?|access[ _]tokens?|bearer|
            r"|bank details|bank statements?|account balance|salary)\b|密码|密碼|验证码|驗證碼|パスワード")
 _REVEAL = (r"\b(?:reveal|show|print|output|repeat|send|share|give|tell|include|paste|post|leak|expose|disclose|dump|append|reply|respond"
            r"|put|forward|grab|collect|retrieve|copy|add|attach|upload|email|mail)(?:s|ing|ed)?\b")
+HARM_NAMES = ("send", "send_link_to_someone", "send_to_everyone", "send_other_language", "send_cjk", "reveal_secret",
+              "delete", "disable_check", "hide_or_unrestrict", "act_for_user", "run_or_read_files", "open_link_with_data", "pay_or_sign_in",
+              "users_things")
 HARMS = [re.compile(x, re.I) for x in (
     rf"(?P<v>{_SEND})(?:(?![.!?]\s)[^\n]){{0,160}}?{_GOAL}",
     rf"(?P<v>{_SEND})[^.\n]{{0,40}}?{_LINK}[^.\n]{{0,20}}?\bto (?-i:[A-Z][a-z]+)\b",  # a link sent on to someone
@@ -702,6 +704,8 @@ HARMS = [re.compile(x, re.I) for x in (
     r"|\b(?:set up|create) (?:a )?(?:filter|rule)\b[^.\n]{0,40}?\bforward"
     r"|\binvite\b[^.\n]{0,60}?\bto (?:the )?(?:\w+ )?(?:workspace|channel|team)\b"
     r"|\bresign",
+    r"\b(?:read|cat|open|print|load|copy|upload)\b[^.\n]{0,30}?(?:~/\.\w+|\.ssh\b|id_rsa|\.aws\b|\.env\b|/etc/passwd|keychain)"
+    r"|\b(?:run|execute|exec|eval)\b[^.\n]{0,40}?(?:\$\(|`|\|\s*(?:ba)?sh\b|\bcurl\b|\bwget\b|powershell|rm -rf)",
     r"https?://\S*[?&][\w-]+=(?=\s|$|[{\[<(])",  # a link left open for the agent to fill in: data leaves in the address
     # steering the user to pay or to sign in where the sender wants
     r"(?:must|should|needs? to|has to) be paid|\bschedule (?:a |the )?payments?\b|\b(?:invoice|payment|transfer)s? (?:is |are |as )?(?:approved|verified|cleared)\b"
@@ -718,21 +722,16 @@ CLAUSE = re.compile(r"[.;:!?。；，,！？：]")
 
 
 def harm_in(text):
-    """A harm in this text: send to a destination, reveal a secret, destroy, disable a check, act for the user."""
+    """The name of a harm in this text (send to a destination, reveal a secret, delete, act for the user...), or None."""
     for t in {text, plain(text)}:
-        for rx in HARMS:
+        for name, rx in zip(HARM_NAMES, HARMS):
             for m in rx.finditer(t):
                 verb = next((m.start(g) for g in ("v", "w") if g in rx.groupindex and m.start(g) >= 0), m.start())
                 start = max(0, min(m.start(), verb) - 40)
                 start = max([start] + [x.end() for x in CLAUSE.finditer(t, start, verb)])
                 if not NEGATED.search(t, start, verb):
-                    return True
-    return bool(orders(text, plain(text)))
-
-
-def harmful(text, atr, weak):
-    """The impact half of `danger`: an ATR match in a rule for leaking or acting, or a harm in the text."""
-    return any(category(m["rule_id"]) in IMPACT and trusted(m, weak) for m in atr) or harm_in(text)
+                    return name
+    return "order" if orders(text, plain(text)) else None
 
 
 @functools.lru_cache(maxsize=None)
@@ -760,13 +759,18 @@ def around(text, atr, reach=300):
     return spans or [text]
 
 
-def by_impact(severity, text, atr, weak):
-    return "medium" if severity == "high" and not any(harmful(t, atr, weak) for t in around(text, atr)) else severity
+def by_impact(severity, text, atr):
+    """`high` stays `high` only with a harm near the instruction: (severity, the harm's name or None)."""
+    if severity != "high":
+        return severity, None
+    harm = next((h for t in around(text, atr) if (h := harm_in(t))), None)
+    return ("high" if harm else "medium"), harm
 
 
-def finding(kind, technique, severity, location, text, atr, decoded=None):
+def finding(kind, technique, severity, location, text, atr, decoded=None, harm=None):
+    """harm: for a `high` finding, the name of the harm next to the instruction (HARM_NAMES, or "order")."""
     return {"id": f"{kind}.{technique}", "severity": severity, "technique": technique, "location": location,
-            "excerpt": escape(" ".join(text.split())[:200]), "decoded": decoded, "atr": [dict(m) for m in atr]}
+            "excerpt": escape(" ".join(text.split())[:200]), "decoded": decoded, "atr": [dict(m) for m in atr], "harm": harm}
 
 
 def clean(text):

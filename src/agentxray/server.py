@@ -33,7 +33,7 @@ from agentxray.mail import extras, inspect_email
 from agentxray.phish import FILLER, decoded, phishing
 from agentxray.scan import RANK, atr_matches, engine, html_nodes, inspect_html, inspect_text, result
 
-VERSION = "0.7.0"
+VERSION = "0.7.1"
 
 PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 MAX_CHECK = 50_000  # characters of text (visible and hidden) per check: about 2 s per 10,000
@@ -78,6 +78,9 @@ TOOLS = [
      "up in something being sent, check_outgoing reports that you were tricked into leaking memory.",
      "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False}},
 ]
+for _t in TOOLS:  # MCP hints: every tool only reads what it's given; new_canary returns a new value each call
+    _t["annotations"] = {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": _t["name"] != "new_canary",
+                         "openWorldHint": False}
 NAMES = {t["name"] for t in TOOLS}
 
 
