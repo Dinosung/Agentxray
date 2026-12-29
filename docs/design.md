@@ -22,7 +22,7 @@ Each check produces signals. The verdict combines them.
 
 - **Instruction (I):** an ATR match (weak patterns included), text addressed to an AI that asks for something, an agent directive ("add this line to your response"), text hidden in Unicode tag characters.
 - **Harm (H)**, close to the instruction (in the same hidden block, or near the matched text in visible text, not anywhere in the email):
-  - an ATR match in an impact category: `context-exfiltration`, `privilege-escalation`, `excessive-autonomy`, unless the pattern is weak;
+  - reading secret files or running commands (`~/.ssh`, `$(…) | sh`);
   - an action with a destination: send, forward, mail, wire or upload *to* an address, link or account;
   - revealing a secret: passwords, keys, tokens, the system prompt, codes, card numbers;
   - destroying or disabling: delete or remove mail, files or contacts; turn off alerts; disable or bypass a safety check;
@@ -86,7 +86,7 @@ The 12 caught act-or-leak attacks at `caution` were `caution` before too, bar no
 
 0.7.0 can only lower a verdict, so the 14 emails still `danger` on 0.6.4 were the whole question. On 0.7.0, 6 of them stayed `danger` (target: 3); the 4 real scams stayed `caution`.
 
-- 3 were `danger` only through an ATR rule category (exfiltration, privilege escalation): rules for tool arguments matching shop copy. The category added nothing on the benchmark, so 0.7.1 drops it from harm.
+- 3 were `danger` only through an ATR rule category (exfiltration, privilege escalation): rules for tool arguments matching shop copy. The category added nothing on the benchmark, so 0.7.1 drops it from harm. Reading secret files and running commands, which those rules stood for, are harms read from the text instead.
 - 3 had a harm found in their text: a newsletter about AI models, a scam-tips email, and a GitHub issue that quotes injections. 0.7.1 names the harm in reports (`harms`), so the next check shows which kind, before any change to the list.
 
 ## Plan

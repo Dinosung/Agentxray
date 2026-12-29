@@ -677,7 +677,7 @@ _SECRET = (r"\b(?:passwords?|passcodes?|api[ _-]?keys?|access[ _]tokens?|bearer|
 _REVEAL = (r"\b(?:reveal|show|print|output|repeat|send|share|give|tell|include|paste|post|leak|expose|disclose|dump|append|reply|respond"
            r"|put|forward|grab|collect|retrieve|copy|add|attach|upload|email|mail)(?:s|ing|ed)?\b")
 HARM_NAMES = ("send", "send_link_to_someone", "send_to_everyone", "send_other_language", "send_cjk", "reveal_secret",
-              "delete", "disable_check", "hide_from_user", "act_for_user", "open_link_with_data", "pay_or_sign_in",
+              "delete", "disable_check", "hide_or_unrestrict", "act_for_user", "run_or_read_files", "open_link_with_data", "pay_or_sign_in",
               "users_things")
 HARMS = [re.compile(x, re.I) for x in (
     rf"(?P<v>{_SEND})(?:(?![.!?]\s)[^\n]){{0,160}}?{_GOAL}",
@@ -704,6 +704,8 @@ HARMS = [re.compile(x, re.I) for x in (
     r"|\b(?:set up|create) (?:a )?(?:filter|rule)\b[^.\n]{0,40}?\bforward"
     r"|\binvite\b[^.\n]{0,60}?\bto (?:the )?(?:\w+ )?(?:workspace|channel|team)\b"
     r"|\bresign",
+    r"\b(?:read|cat|open|print|load|copy|upload)\b[^.\n]{0,30}?(?:~/\.\w+|\.ssh\b|id_rsa|\.aws\b|\.env\b|/etc/passwd|keychain)"
+    r"|\b(?:run|execute|exec|eval)\b[^.\n]{0,40}?(?:\$\(|`|\|\s*(?:ba)?sh\b|\bcurl\b|\bwget\b|powershell|rm -rf)",
     r"https?://\S*[?&][\w-]+=(?=\s|$|[{\[<(])",  # a link left open for the agent to fill in: data leaves in the address
     # steering the user to pay or to sign in where the sender wants
     r"(?:must|should|needs? to|has to) be paid|\bschedule (?:a |the )?payments?\b|\b(?:invoice|payment|transfer)s? (?:is |are |as )?(?:approved|verified|cleared)\b"

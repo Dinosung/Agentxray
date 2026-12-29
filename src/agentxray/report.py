@@ -117,7 +117,7 @@ def report(paths, local=False):
         "verdicts": {v: verdicts[v] for v in ("ok", "caution", "danger")},
         "hidden_text": {label: sizes[label] for label in [x for _, x in SIZES] + ["over 10k"]},
         "checks": {k: dict(v) for k, v in sorted(checks.items())},
-        "harms": dict(harms.most_common()),  # what made emails danger: send, reveal_secret, ... (scan.HARM_NAMES)
+        "harms": dict(harms.most_common()),  # emails per harm name (send, reveal_secret, ...): only high findings have one
         "patterns": {k: dict(v) for k, v in sorted(rules.items(), key=most_flagged)},
         "not_ok": flagged,
     }

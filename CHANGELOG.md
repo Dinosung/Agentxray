@@ -3,6 +3,7 @@
 ## 0.7.1
 
 - **An ATR rule's category is no longer a harm on its own.** In 0.7.0, a match in a rule for leaking data or acting (context exfiltration, privilege escalation, excessive autonomy) counted as harm. On an 18-email re-check of a real inbox, three newsletters stayed danger only for that: rules written for tool arguments ("shell metacharacters", "data piggybacking", "credential file theft") matching shop copy. On the benchmark the category added nothing: still 408 of 420 caught act-or-leak attacks at danger, and fewer attacks that only change the answer at danger (8 → 4).
+- **Reading secret files and running commands are harms read from the text** (`read ~/.aws/credentials`, `run $(…) | sh`), in place of the rule categories that stood for them.
 - **Danger findings name their harm** (`harm`: `send`, `reveal_secret`, `delete`, `act_for_user`, ...), and `agentxray report` counts them under `harms`, with no text from the mail. A false danger in a shared report now shows which kind of harm was found.
 - The MCP tools declare the four hints hosts read (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`).
 
