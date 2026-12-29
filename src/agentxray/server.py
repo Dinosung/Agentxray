@@ -78,6 +78,9 @@ TOOLS = [
      "up in something being sent, check_outgoing reports that you were tricked into leaking memory.",
      "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False}},
 ]
+for _t in TOOLS:  # MCP hints: every tool only reads what it's given; new_canary returns a new value each call
+    _t["annotations"] = {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": _t["name"] != "new_canary",
+                         "openWorldHint": False}
 NAMES = {t["name"] for t in TOOLS}
 
 

@@ -403,3 +403,10 @@ def test_attachments_reject_other_shapes():
     assert err is True and "attachments must be" in out["error"]
     out, err = tool("check_email", text="Hi", attachments=5)
     assert err is True and "list of strings" in out["error"]
+
+
+def test_every_tool_declares_the_four_mcp_hints():
+    for t in server.TOOLS:
+        hints = t["annotations"]
+        assert set(hints) == {"readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"}
+        assert all(isinstance(v, bool) for v in hints.values())
