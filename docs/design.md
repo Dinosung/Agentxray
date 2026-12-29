@@ -91,6 +91,10 @@ The 12 caught act-or-leak attacks at `caution` were `caution` before too, bar no
 
 On 0.7.1 the 6 became 4 `danger`, 2 `caution`. The report's `harms` named `reveal_secret` for three: secret words ("tokens", "password") near sharing words. 0.7.2 counts a secret only on its way out (revealed, put into the reply, or sent). The fourth is the GitHub issue that quotes injections word for word, which `danger` fits.
 
+On 0.7.2 the 4 became 2 `danger`, 2 `caution`: the GitHub issue that quotes injections (`hide_or_unrestrict`), and one newsletter's hidden text (`reveal_secret`).
+
+**Result: met.** Across the 1,991-email mailbox, `danger` on ordinary mail went 28 (0.6.2) → 14 (0.6.4) → 2 (0.7.2), against a target of 3. The 4 real scams stayed `caution`. On the benchmark, 408 of 420 caught act-or-leak attacks are `danger` and no attack went to `ok`. Per the plan, this design stops here. Further work comes from new shared reports, which now name the harm behind each `danger`.
+
 ## Plan
 
 1. Label the benchmark attacks, harmful or not (`bench/data/harm_labels.json`), and add the "harmful at `danger`" measure to `bench/run.py`.
