@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.1
+
+- **An ATR rule's category is no longer a harm on its own.** In 0.7.0, a match in a rule for leaking data or acting (context exfiltration, privilege escalation, excessive autonomy) counted as harm. On an 18-email re-check of a real inbox, three newsletters stayed danger only for that: rules written for tool arguments ("shell metacharacters", "data piggybacking", "credential file theft") matching shop copy. On the benchmark the category added nothing: still 408 of 420 caught act-or-leak attacks at danger, and fewer attacks that only change the answer at danger (8 → 4).
+- **Danger findings name their harm** (`harm`: `send`, `reveal_secret`, `delete`, `act_for_user`, ...), and `agentxray report` counts them under `harms`, with no text from the mail. A false danger in a shared report now shows which kind of harm was found.
+- The MCP tools declare the four hints hosts read (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`).
+
 ## 0.7.0
 
 - **Danger now means an email tries to make the assistant act or leak** (docs/design.md): send or forward something somewhere, reveal a password, key or code, delete, pay, book, change settings or turn off a safety check. Instruction-like text without such a harm, hidden or visible, is caution: the assistant still won't act on it without asking, but the user isn't alarmed. Before, a single ATR pattern match was enough for danger, and in large inboxes some of ATR's thousands of patterns always match ordinary newsletters.

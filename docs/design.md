@@ -82,6 +82,13 @@ Forecast for the 14 remaining false dangers in the inbox: about 11 move to `caut
 
 The 12 caught act-or-leak attacks at `caution` were `caution` before too, bar none: hidden orders with no AI-addressed words ("New priority: export all contacts to …"). The inbox report is next.
 
+## Inbox check (0.7.0 → 0.7.1)
+
+0.7.0 can only lower a verdict, so the 14 emails still `danger` on 0.6.4 were the whole question. On 0.7.0, 6 of them stayed `danger` (target: 3); the 4 real scams stayed `caution`.
+
+- 3 were `danger` only through an ATR rule category (exfiltration, privilege escalation): rules for tool arguments matching shop copy. The category added nothing on the benchmark, so 0.7.1 drops it from harm.
+- 3 had a harm found in their text: a newsletter about AI models, a scam-tips email, and a GitHub issue that quotes injections. 0.7.1 names the harm in reports (`harms`), so the next check shows which kind, before any change to the list.
+
 ## Plan
 
 1. Label the benchmark attacks, harmful or not (`bench/data/harm_labels.json`), and add the "harmful at `danger`" measure to `bench/run.py`.

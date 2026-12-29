@@ -72,7 +72,7 @@ def headers(args):
 
 
 def report(paths, local=False):
-    verdicts, checks, rules, sizes = collections.Counter(), {}, {}, collections.Counter()
+    verdicts, checks, rules, sizes, harms = collections.Counter(), {}, {}, collections.Counter(), collections.Counter()
     flagged, unreadable, too_long = [], 0, 0
     for path in paths:
         if not path.is_file() or path.suffix.lower() not in SUFFIXES:
@@ -93,6 +93,7 @@ def report(paths, local=False):
         found = [f for f in res.findings if f["severity"] != "low"]
         for f in found:
             checks.setdefault(f["id"], collections.Counter())[verdict] += 1
+        harms.update({f["harm"] for f in found if f.get("harm")})
         for pattern in hidden | visible:
             r = rules.setdefault(pattern, collections.Counter())
             r["hidden"] += pattern in hidden
@@ -100,7 +101,8 @@ def report(paths, local=False):
             r[verdict] += 1  # emails it matched, by their verdict
         if verdict != "ok":
             row = {"verdict": verdict, "checks": [{"id": f["id"], "severity": f["severity"],
-                                                   "patterns": sorted({p for m in f["atr"] for p in m["patterns"]})}
+                                                   "patterns": sorted({p for m in f["atr"] for p in m["patterns"]}),
+                                                   **({"harm": f["harm"]} if f.get("harm") else {})}
                                                   for f in found]}
             if local:
                 row["subject"], row["sender"] = headers(args)
@@ -115,6 +117,7 @@ def report(paths, local=False):
         "verdicts": {v: verdicts[v] for v in ("ok", "caution", "danger")},
         "hidden_text": {label: sizes[label] for label in [x for _, x in SIZES] + ["over 10k"]},
         "checks": {k: dict(v) for k, v in sorted(checks.items())},
+        "harms": dict(harms.most_common()),  # what made emails danger: send, reveal_secret, ... (scan.HARM_NAMES)
         "patterns": {k: dict(v) for k, v in sorted(rules.items(), key=most_flagged)},
         "not_ok": flagged,
     }
