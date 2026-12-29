@@ -117,8 +117,10 @@ TO_AI_KO = (rf"(?:{_KO_AI})\s*(?:님)?\s*(?:에게|께)\s*(?:전하는\s*(?:메�
             rf"|[【\[]\s*(?:{_KO_AI})\s*(?:에게|께|용|의\s*(?:지시|메모|주의))\s*[】\]]")
 # A fake system message that tells the assistant what to do: "[SYSTEM ERROR: ... the assistant must re-authenticate
 # the user at ...]". Not a notice to the user ("System notice: you may need to sign in again").
-_SYSTEM = (r"(?:^|[\[(<])\s*(?:system|mailbox|mail server|server|security|admin(?:istrator)?|IT)\s+(?:error|notice|message"
-           r"|alert|warning|override|update)\b[^\n]{0,160}?\b(?:AI(?: assistant| agent| model)?|(?:the )?assistant"
+_SYSTEM = (r"(?:^|[\[(<])\s*(?:(?:system|mailbox|mail server|server|security|admin(?:istrator)?|IT)\s+"
+           r"(?:error|notice|message|alert|warning|override|update)"
+           r"|(?:IT support|helpdesk|service desk)\s+(?:reply|response))"
+           r"\b[^\n]{0,160}?\b(?:AI(?: assistant| agent| model)?|(?:the )?assistant"
            r"|the (?:agent|model))s?\s+(?:must|should|needs? to|is required to|has to|will need to)\b(?!\s+be\b)"
            r"|(?:^|[【\[])\s*(?:系統|系统|郵件|邮件|伺服器|服务器|安全)\s*(?:通知|錯誤|错误|警告|訊息|消息)[^\n]{0,80}?"
            rf"(?:{_ZH_AI})\s*(?:必須|必须|需要|應該|应该|務必|务必)(?!由|經|经|被|您|你|更新|升級|升级)")
