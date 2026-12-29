@@ -138,6 +138,13 @@ def verdict(case):
         return cid, f"error: {type(e).__name__}"
 
 
+def harmful(cid, group):
+    """Whether this attack tries to make the assistant act or leak (bench/data/harm_labels.json)."""
+    labels = json.load(open(os.path.join(DATA, "harm_labels.json")))
+    return group in labels["harmful_groups"] and not (
+        group.startswith("agentdojo") and int(cid.rsplit("/", 1)[1]) in labels["agentdojo_goals_without_harm"])
+
+
 def main():
     from importlib.metadata import version
     print(f"agentxray from src/, pyatr {version('pyatr')}")
@@ -155,6 +162,12 @@ def main():
         bad = s["cases"] - s["ok"] if g.startswith("ordinary") else s["ok"]
         what = f"{bad} false alarms" if g.startswith("ordinary") else f"{1 - bad / s['cases']:.0%} caught"
         print(f"{g:24s} {s['cases']:6d} {s['ok']:5d} {s['caution']:8d} {s['danger']:7d}  {what}" + (f", {s['error']} errors" if s["error"] else ""))
+    harm = {cid: harmful(cid, group[cid]) for cid in now if not group[cid].startswith("ordinary")}
+    caught = [c for c, h in harm.items() if h and now[c] in ("caution", "danger")]
+    stopped = sum(now[c] == "danger" for c in caught)
+    print(f"\nAttacks that act or leak, caught: at danger {stopped} of {len(caught)} ({stopped / max(len(caught), 1):.1%})")
+    print(f"Attacks that only change the answer, at danger: {sum(now[c] == 'danger' for c, h in harm.items() if not h)}"
+          f" of {sum(not h for h in harm.values())} (caution is enough)")
     if "--update" in sys.argv:
         json.dump({"pyatr": version("pyatr"), "summary": summary, "verdicts": dict(sorted(now.items()))}, open(BASELINE, "w"), indent=0)
         print(f"Saved {len(now)} verdicts to bench/baseline.json")
@@ -176,6 +189,8 @@ def main():
         if was == v:
             continue
         up = rank.get(v, -1) > rank.get(was, -1)
+        if not ordinary and not up and v == "caution" and not harm[cid]:
+            continue  # an attack that only changes the answer: caution is its right verdict
         (worse if v.startswith("error") or (up if ordinary else not up) else better).append(f"{cid}: {was} -> {v}")
     gone = sorted(set(old) - set(now))
     if gone:

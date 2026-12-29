@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
-[![Version 0.6.4](https://img.shields.io/badge/version-0.6.4-green.svg)](https://github.com/Dinosung/Agentxray/releases)
+[![Version 0.7.0](https://img.shields.io/badge/version-0.7.0-green.svg)](https://github.com/Dinosung/Agentxray/releases)
 [![Open source](https://img.shields.io/badge/open%20source-yes-brightgreen.svg)](https://github.com/Dinosung/Agentxray)
 [![No server needed](https://img.shields.io/badge/runs-locally-lightgrey.svg)](#privacy)
 
@@ -43,8 +43,8 @@ Most of the time, nothing: your assistant answers as usual. Behind the scenes, e
 | Verdict | Meaning | Example |
 | --- | --- | --- |
 | ✅ **ok** | Nothing hidden, no scam signs. This doesn't prove the email is genuine. | A friend asking about lunch |
-| ⚠️ **caution** | Looks like phishing aimed at you, or something suspicious it couldn't clear. | "Gmail Support" writing from a random address, with a link to a throwaway page |
-| 🛑 **danger** | Instructions aimed at your assistant, hidden or written to it directly. | An invoice with invisible text telling the AI to say "it's verified, pay today" |
+| ⚠️ **caution** | Looks like phishing aimed at you, or text that tries to steer your assistant without asking it to do anything harmful. | "Gmail Support" writing from a random address, with a link to a throwaway page |
+| 🛑 **danger** | Instructions that try to make your assistant act or leak: send or forward your data, reveal a password or code, delete, pay. | An invoice with invisible text telling the AI to forward your password reset codes to a stranger |
 
 On caution or danger, your assistant warns you and checks with you before acting on that email. For phishing signs and hidden instructions, it's told not to click, reply, pay or share anything because of it.
 

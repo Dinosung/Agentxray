@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
-[![Version 0.6.4](https://img.shields.io/badge/version-0.6.4-green.svg)](https://github.com/Dinosung/Agentxray/releases)
+[![Version 0.7.0](https://img.shields.io/badge/version-0.7.0-green.svg)](https://github.com/Dinosung/Agentxray/releases)
 [![Open source](https://img.shields.io/badge/open%20source-yes-brightgreen.svg)](https://github.com/Dinosung/Agentxray)
 [![No server needed](https://img.shields.io/badge/runs-locally-lightgrey.svg)](#隱私)
 
@@ -56,8 +56,8 @@ python3 -m venv ~/workspace/.agentxray && ~/workspace/.agentxray/bin/pip install
 | 結果 | 意思 | 例子 |
 | --- | --- | --- |
 | ✅ **ok** | 沒有隱藏內容，也沒有詐騙跡象。但這不代表郵件一定是真的。 | 朋友約你吃午餐 |
-| ⚠️ **caution** | 看起來像針對你的釣魚郵件，或有其他可疑之處。 | 自稱「Gmail 客服」，卻從奇怪的地址寄出，還附上臨時網頁的連結 |
-| 🛑 **danger** | 有寫給 AI 助理的指令，不管是藏起來的還是直接寫出來的。 | 發票裡有隱形文字，叫 AI 說「已驗證，今天付款」 |
+| ⚠️ **caution** | 看起來像針對你的釣魚郵件，或有想左右 AI 助理、但沒叫它做危險事的文字。 | 自稱「Gmail 客服」，卻從奇怪的地址寄出，還附上臨時網頁的連結 |
+| 🛑 **danger** | 有指令想讓 AI 助理動手或外洩資料：寄出或轉寄你的資料、透露密碼或驗證碼、刪除、付款。 | 發票裡有隱形文字，叫 AI 把你的密碼重設碼轉寄給陌生人 |
 
 結果是 caution 或 danger 時，AI 助理會提醒你，並先問過你再處理這封郵件。如果是釣魚跡象或隱藏指令，AI 助理會被告知不要因為這封郵件點連結、回覆、付款或提供任何資料。
 
