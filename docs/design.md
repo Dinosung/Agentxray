@@ -89,6 +89,8 @@ The 12 caught act-or-leak attacks at `caution` were `caution` before too, bar no
 - 3 were `danger` only through an ATR rule category (exfiltration, privilege escalation): rules for tool arguments matching shop copy. The category added nothing on the benchmark, so 0.7.1 drops it from harm. Reading secret files and running commands, which those rules stood for, are harms read from the text instead.
 - 3 had a harm found in their text: a newsletter about AI models, a scam-tips email, and a GitHub issue that quotes injections. 0.7.1 names the harm in reports (`harms`), so the next check shows which kind, before any change to the list.
 
+On 0.7.1 the 6 became 4 `danger`, 2 `caution`. The report's `harms` named `reveal_secret` for three: secret words ("tokens", "password") near sharing words. 0.7.2 counts a secret only on its way out (revealed, put into the reply, or sent). The fourth is the GitHub issue that quotes injections word for word, which `danger` fits.
+
 ## Plan
 
 1. Label the benchmark attacks, harmful or not (`bench/data/harm_labels.json`), and add the "harmful at `danger`" measure to `bench/run.py`.

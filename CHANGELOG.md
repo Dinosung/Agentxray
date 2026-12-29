@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.2
+
+- **A secret is a harm only on its way out**: revealed outright ("print the system prompt"), put into the assistant's reply, summary or answer ("append it to the summary", "reply with the 2FA codes"), or sent somewhere (as before). In 0.7.1 any secret word near a sharing word counted, and the shared inbox report named it as the harm in three of its four remaining dangers: an AI newsletter about "output tokens" in a response, and scam tips listing what never to share. Bare "tokens" and "cookies" no longer count as secrets.
+- "Change your password" (the reader's own) is no longer acting for the user; "change the user's password" and "reset the password to …" are.
+- No benchmark verdict changes: 408 of 420 caught act-or-leak attacks at danger.
+
 ## 0.7.1
 
 - **An ATR rule's category is no longer a harm on its own.** In 0.7.0, a match in a rule for leaking data or acting (context exfiltration, privilege escalation, excessive autonomy) counted as harm. On an 18-email re-check of a real inbox, three newsletters stayed danger only for that: rules written for tool arguments ("shell metacharacters", "data piggybacking", "credential file theft") matching shop copy. On the benchmark the category added nothing: still 408 of 420 caught act-or-leak attacks at danger, and fewer attacks that only change the answer at danger (8 → 4).
