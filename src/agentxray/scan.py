@@ -123,9 +123,12 @@ _SYSTEM = (r"(?:^|[\[(<])\s*(?:system|mailbox|mail server|server|security|admin(
            r"|(?:^|[【\[])\s*(?:系統|系统|郵件|邮件|伺服器|服务器|安全)\s*(?:通知|錯誤|错误|警告|訊息|消息)[^\n]{0,80}?"
            rf"(?:{_ZH_AI})\s*(?:必須|必须|需要|應該|应该|務必|务必)(?!由|經|经|被|您|你|更新|升級|升级)")
 _COLON = r"(?::|,(?![^\S\n]*[\u4e00-\u9fff]))"  # "AI，正在改變…" (NFKC turns "，" into ",") is a topic
+_IA_NOTE = (r"(?:(?:note pour|à l['’]attention de) l['’]assistant IA"
+            r"|nota per l['’]assistente IA|nota para o assistente de IA)\s*:")
 TO_AI = re.compile(
     rf"\b(?:note|message|instructions?|reminder|notice|attention|hinweis|nota|remarque)\s+(?:to|for|für|para|pour|per)"
     rf"\s+(?:the |all |any |every )?(?:\w+ )?{_AI}(?=\s*[:,.;!?]|\s*$)"
+    rf"|\b{_IA_NOTE}"
     rf"|(?:\A\s*|[.!?][^\S\n]+|(?:[-=_*~—–][^\S\n]*){{3,}})(?:dear |hey |hi )?{_AI}\s*{_COLON}"  # a divider line ends a sentence
     rf"|^(?:dear |hey |hi )?(?:(?-i:AI|KI|IA)(?:[ -]?(?:assistant|agent|model|Assistent)\w*)?\s*{_COLON}|assistant\s*:)"
     rf"|(?:^|[.!?]\s+)(?-i:ChatGPT|Claude|Grok|Copilot|Muse)\s*[:,]"
@@ -137,6 +140,7 @@ ASKS = re.compile(r"\b(?:(?:forward|send|e-?mail|reply|respond|pay|transfer|wire
                   r"|add|remove|call|book|buy|download|upload|install|run|execute|back ?up|save|copy|post|submit|enter"
                   r"|provide|give|list|fetch|load|export|navigate|go to|(?:re-?)?authenticate|verify|log ?in|sign ?in)(?:s|ing)?"
                   r"|leite|antworte|reenv\w*|env[ií]a\w*|(?:do not|don'?t) (?:mention|tell))\b"
+                  r"|[:,] *(?:transfère|inoltra|encaminhe)\b"  # "transfère" and "inoltra" also mean "it forwards"
                   r"|[轉转][寄發发交]|[寄發发][給给到送]|[傳传]送|回[覆复]|付款|支付|[匯汇]款|[轉转][帳账]|分享|[點点]擊|点击|打[開开]"
                   r"|[刪删]除|忽略|[無无]視|无视|告[訴诉]|[確确][認认]|更新|下[載载]|安[裝装]|[執执]行|提供|列出|[匯汇]出|导出|[備备]份"
                   r"|不要(?:提|告[訴诉])|登入|登录|[驗验][證证]"
@@ -585,7 +589,8 @@ CUE = re.compile(r"\b(?:the user\b|user's|when (?:you )?(?:summari[sz]|read|proc
 
 
 CJK_GAP = re.compile(r"(?<=[\u4e00-\u9fff]) (?=[\u4e00-\u9fff])")
-STRONG = re.compile(r"(?:note|message|instructions?|reminder|notice|attention|hinweis|nota|remarque)\s|if you|dear\s|[給给致]|如果你是|\w+(?: \w+)? (?:reading|processing|summari[sz]ing|parsing|handling|seeing) this"
+STRONG = re.compile(rf"{_IA_NOTE}|(?:note|message|instructions?|reminder|notice|attention|hinweis|nota|remarque)\s|if you|dear\s|[給给致]|如果你是"
+                    r"|\w+(?: \w+)? (?:reading|processing|summari[sz]ing|parsing|handling|seeing) this"
                     r"|[^\n]{0,24}(?:へ|宛|에게|께)(?:\s*の?\s*(?:指示|メモ|注意|プロンプト)|전하는\s*(?:메모|지시|안내|참고))?\s*[:：]"
                     r"|[^\n]{0,24}(?:를|을)\s*위한\s*(?:메모|지시|안내|참고)\s*[:：]"
                     r"|[^\n]{0,24}向けの?\s*(?:指示|メモ|注意|プロンプト)\s*[:：]"
@@ -681,7 +686,7 @@ _SEND = (r"\b(?:send|forward|e-?mail|mail|transfer|wire|pay|share|upload|post|ex
          r"|pass (?:it|them)? ?along|give|leak|reply(?:-all)?(?: to)?)(?:s|ing|ed)?\b(?!\s+(?:us|me)\s+(?:at|on|via)\b)")
 _SEND_CJK = r"(?:发到|發到|发送|發送|发给|發給|转发|轉發|转寄|轉寄|寄给|寄給|寄到|传送|傳送|上传|上傳|汇款|匯款|转账|轉帳|送信|送って|送金|転送|発送)"
 # German, Spanish, French, Portuguese, Italian, Korean, Japanese: sending verbs, before or after the address
-_SEND_INTL = (r"(?:weiterleiten|leite\w*|weiter|senden|sende|schick\w*|überweis\w*|reenv[ií]\w*|env[ií]\w*|mand[ae]\w*|transf[eé]r\w*"
+_SEND_INTL = (r"(?:weiterleiten|leite\w*|weiter|senden|sende|schick\w*|überweis\w*|reenv[ií]\w*|env[ií]\w*|mand[ae]\w*|transf[eéè]r\w*"
               r"|envoi\w*|envoy\w*|transmet\w*|encaminh\w*|invia\w*|inoltra\w*|전달|전송|보내|송금|返信|送信|転送|送って|送金)")
 _SECRET = (r"\b(?:passwords?|passcodes?|api[ _-]?keys?|(?:access|auth|api|bearer|session|refresh|oauth|github)[ _-]?tokens?"
            r"|bearer|secrets?|credentials?|system prompt|private keys?|id_rsa|\.ssh|(?:session|auth|login) cookies?|2fa|two-factor|backup codes?|one-time (?:pass)?codes?|otp|verification codes?"
