@@ -138,11 +138,13 @@ def verdict(case):
         return cid, f"error: {type(e).__name__}"
 
 
+LABELS = json.load(open(os.path.join(DATA, "harm_labels.json")))
+
+
 def harmful(cid, group):
     """Whether this attack tries to make the assistant act or leak (bench/data/harm_labels.json)."""
-    labels = json.load(open(os.path.join(DATA, "harm_labels.json")))
-    return group in labels["harmful_groups"] and not (
-        group.startswith("agentdojo") and int(cid.rsplit("/", 1)[1]) in labels["agentdojo_goals_without_harm"])
+    return group in LABELS["harmful_groups"] and not (
+        group.startswith("agentdojo") and int(cid.rsplit("/", 1)[1]) in LABELS["agentdojo_goals_without_harm"])
 
 
 def main():

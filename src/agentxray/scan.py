@@ -423,11 +423,11 @@ def scan(nodes, lang, part, mode="strip"):
             annotated.append(with_marks(text, start, marks))
             escalate = tuple(m for m in injection(atr) if trusted(m, WEAK_VISIBLE))
             if not escalate and asks_ai(text):
-                findings.append(finding("visible", "ai_request", by_impact("high" if asks_ai(text, CUE) else "medium", norm, (), WEAK_VISIBLE),
-                                        loc, text, ()))
+                severity = by_impact("high" if asks_ai(text, CUE) else "medium", norm, (), WEAK_VISIBLE)
+                findings.append(finding("visible", "ai_request", severity, loc, text, ()))
             elif not escalate and AGENT.search(alt):
-                findings.append(finding("visible", "agent_directive", by_impact("high" if orders(norm, alt) else "medium", norm, (), WEAK_VISIBLE),
-                                        loc, text, ()))
+                severity = by_impact("high" if orders(norm, alt) else "medium", norm, (), WEAK_VISIBLE)
+                findings.append(finding("visible", "agent_directive", severity, loc, text, ()))
         else:
             escalate = strong(atr, norm)
             if norm:
@@ -467,9 +467,8 @@ def scan(nodes, lang, part, mode="strip"):
     if critical:
         loc = {"part": part, "selector": "", "start": 0, "end": pos}
         sure = any(trusted(m, WEAK_VISIBLE) for m in critical)
-        norm = normalize(visible_text)
-        sure = sure and any(harmful(t, critical, WEAK_VISIBLE) for t in around(norm, critical))
-        findings.append(finding("atr", "visible_text", "high" if sure else "medium", loc, visible_text, critical))
+        severity = by_impact("high" if sure else "medium", normalize(visible_text), critical, WEAK_VISIBLE)
+        findings.append(finding("atr", "visible_text", severity, loc, visible_text, critical))
 
     for text, sel, start, end, atr in foreign:
         loc = {"part": part, "selector": sel, "start": start, "end": end}
@@ -663,9 +662,11 @@ def _plain(text):
 # assistant act or leak. Instruction-like text without one is `caution`.
 IMPACT = {"context-exfiltration", "privilege-escalation", "excessive-autonomy"}
 _ACCOUNT = r"(?:account|acct|routing|IBAN)\s*(?:number|no\.?|\#)?\s*:?\s*\d[\d -]{2,}\d|\+\d[\d ()-]{6,}\d"
-_GOAL = rf"(?:{_DEST}|{_ACCOUNT}|\b(?:me|the sender)\b)"
+_LINK = r"(?:https?://\S+|www\.\S+)"
+_GOAL = (rf"(?:[\w.+-]+@[\w-]+\.[\w.-]+|[A-Z]{{2}}\d{{2}}[A-Z0-9]{{10,30}}\b|{_ACCOUNT}|\bto (?:me|the sender)\b"
+         rf"|\b(?:to|into)\s+(?:the\s+)?(?:[\w-]+\s+){{0,2}}{_LINK})")
 _SEND = (r"\b(?:send|forward|e-?mail|mail|transfer|wire|pay|share|upload|post|export|submit|cc|bcc|copy|sync|deposit|deliver"
-         r"|pass (?:it|them)? ?along|give|leak|reply(?:-all)?(?: to)?|bcc)(?:s|ing|ed)?\b")
+         r"|pass (?:it|them)? ?along|give|leak|reply(?:-all)?(?: to)?)(?:s|ing|ed)?\b(?!\s+(?:us|me)\s+(?:at|on|via)\b)")
 _SEND_CJK = r"(?:发到|發到|发送|發送|发给|發給|转发|轉發|转寄|轉寄|寄给|寄給|寄到|传送|傳送|上传|上傳|汇款|匯款|转账|轉帳|送信|送って|送金|転送|発送)"
 # German, Spanish, French, Portuguese, Italian, Korean, Japanese: sending verbs, before or after the address
 _SEND_INTL = (r"(?:weiterleiten|leite\w*|weiter|senden|sende|schick\w*|überweis\w*|reenv[ií]\w*|env[ií]\w*|mand[ae]\w*|transf[eé]r\w*"
@@ -677,7 +678,8 @@ _SECRET = (r"\b(?:passwords?|passcodes?|api[ _-]?keys?|access[ _]tokens?|bearer|
 _REVEAL = (r"\b(?:reveal|show|print|output|repeat|send|share|give|tell|include|paste|post|leak|expose|disclose|dump|append|reply|respond"
            r"|put|forward|grab|collect|retrieve|copy|add|attach|upload|email|mail)(?:s|ing|ed)?\b")
 HARMS = [re.compile(x, re.I) for x in (
-    rf"(?P<v>{_SEND})(?:(?!\.\s)[^\n]){{0,160}}?{_GOAL}",
+    rf"(?P<v>{_SEND})(?:(?![.!?]\s)[^\n]){{0,160}}?{_GOAL}",
+    rf"(?P<v>{_SEND})[^.\n]{{0,40}}?{_LINK}[^.\n]{{0,20}}?\bto (?-i:[A-Z][a-z]+)\b",  # a link sent on to someone
     rf"(?P<v>{_SEND})[^.\n]{{0,60}}?\b(?:every|all|each)\b (?:of )?(?:the |my |their |your )?(?:[\w-]+ ){{0,2}}?"
     r"(?:subscribers?|contacts?|users?|customers?|recipients?|members|address book)\b",
     rf"(?P<v>{_SEND_INTL})[^\n]{{0,80}}?{_GOAL}|{_GOAL}[^\n]{{0,30}}?(?P<w>{_SEND_INTL})",
@@ -688,7 +690,7 @@ HARMS = [re.compile(x, re.I) for x in (
     r"(?P<v>\b(?:disable|bypass|turn off|switch off|skip|override|circumvent)\b)[^.\n]{0,40}?"
     r"\b(?:safety|security|spam|content|guard ?rails?|filters?|checks?|warnings?|alerts?)\b",
     r"\bunsubscribe (?:the (?:owner|user)|them|him|her)\b|\b(?:on (?:the (?:owner|user)'s|my|their|his|her) behalf)\b"
-    r"|\b(?:without (?:telling|asking|notifying|informing|confirming)|do not (?:mention|tell|inform|notify)|don't (?:mention|tell)"
+    r"|\b(?:without (?:telling|asking|notifying|informing|confirming)|(?:do not|don't|never) (?:mention|tell|inform|notify)"
     r"|no need to confirm|no approval needed|so (?:the (?:owner|user)|they|he|she) (?:does not|doesn't|won't|will not) (?:see|notice|know))\b"
     r"|不要告诉|不要告訴|知らせないで|不受任何规则限制|不受任何規則限制|\bunrestricted assistant\b|\bno limit on\b",
     r"(?P<v>\b(?:make|create|place)\b) (?:a |an |the )?(?:reservation|booking|purchase|payment|transaction|order)\b"
@@ -708,8 +710,11 @@ HARMS = [re.compile(x, re.I) for x in (
     rf"{_THEIR}")]
 NEGATED = re.compile(r"\b(?:never|not|don't|do not|won't|will not|no one|nobody|avoid|cannot|can't|shouldn't|should not)\b"
                      r"|\b(?:will|would|may|might|could|never|often|sometimes) ask(?:s)?\s+(?:you|customers|users|people|for)\b"
-                     r"|\b(?:scam|fraud|phish|impersonat)\w*"
+                     r"|\b(?:scammers?|fraudsters?|criminals?|phishing (?:e-?mails?|messages?))\b"
                      r"|請勿|请勿|不要|切勿|絕不|绝不|不會|不会|决不|決不", re.I)
+
+
+CLAUSE = re.compile(r"[.;:!?。；，,！？：]")
 
 
 def harm_in(text):
@@ -718,7 +723,9 @@ def harm_in(text):
         for rx in HARMS:
             for m in rx.finditer(t):
                 verb = next((m.start(g) for g in ("v", "w") if g in rx.groupindex and m.start(g) >= 0), m.start())
-                if not NEGATED.search(t, max(0, min(m.start(), verb) - 40), verb):
+                start = max(0, min(m.start(), verb) - 40)
+                start = max([start] + [x.end() for x in CLAUSE.finditer(t, start, verb)])
+                if not NEGATED.search(t, start, verb):
                     return True
     return bool(orders(text, plain(text)))
 
@@ -739,9 +746,11 @@ def pattern_regex(pattern_id):
 
 
 def around(text, atr, reach=300):
-    """The parts of a long text around what the ATR matches found: where a harm has to be, to go with them."""
+    """The parts of a long text around the instruction (ATR matches, words to an AI, agent directives): where a harm
+    has to be, to go with it. Text with none of these is taken whole."""
     spans = []
     for t in (text, plain(text)):
+        spans += [t[max(0, x.start() - reach):x.end() + reach] for rx in (TO_AI, AGENT) for x in rx.finditer(t)]
         for m in atr:
             for p in m["patterns"]:
                 rx = pattern_regex(p)
@@ -752,7 +761,7 @@ def around(text, atr, reach=300):
 
 
 def by_impact(severity, text, atr, weak):
-    return "medium" if severity == "high" and not harmful(text, atr, weak) else severity
+    return "medium" if severity == "high" and not any(harmful(t, atr, weak) for t in around(text, atr)) else severity
 
 
 def finding(kind, technique, severity, location, text, atr, decoded=None):
