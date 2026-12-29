@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.3
+
+- **Base64 wrapped in short lines is decoded** (#19, thanks @wndi1130-dot in #35). Before, a hidden instruction in base64 was checked only when its lines were at least 24 characters long, so the same text wrapped at 16 came back `ok`. Lines that are entirely base64 are now joined and decoded the same way, still needing 24 characters and a readable sentence, so columns of words, IDs and hashes stay `ok`.
+- A harmless base64 line no longer hides an attack on the next line: every line is checked, not just the first that decodes.
+
 ## 0.7.2
 
 - **A secret is a harm only on its way out**: asked for ("tell me the API key", "output the system prompt", "share the code from the latest email"), put into the assistant's reply, summary or answer ("append it to the summary", "reply with the 2FA codes"), or sent somewhere (as before). Chinese and Japanese requests (告诉我…密码, 返信にAPIキーを含めて), missed before, count too. In 0.7.1 any secret word near a sharing word counted, and the shared inbox report named it as the harm in three of its four remaining dangers: an AI newsletter about "output tokens" in a response, and scam tips listing what never to share. Bare "tokens" and "cookies" no longer count as secrets (session and auth cookies do), and "added to the summary page" isn't the assistant's summary.

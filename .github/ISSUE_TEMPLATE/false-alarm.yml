@@ -30,4 +30,4 @@ body:
     id: version
     attributes:
       label: Agentxray version and assistant
-      placeholder: 0.7.2 on Muse
+      placeholder: 0.7.3 on Muse
