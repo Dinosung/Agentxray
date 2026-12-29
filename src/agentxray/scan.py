@@ -532,7 +532,8 @@ def sentence(text):
     return len(WORDS.findall(text)) >= SENTENCE and text.count(" ") >= SENTENCE - 1
 
 
-B64 = re.compile(r"(?<![\w+/=-])(?:[\w+/-]{24,}\r?\n)*[\w+/-]{24,}={0,2}(?![\w+/=-])", re.A)  # URL-safe, wrapped
+B64 = re.compile(r"(?<![\w+/=-])(?:[\w+/-]{24,}\r?\n)*[\w+/-]{24,}={0,2}(?![\w+/=-])", re.A)  # inline or MIME
+B64_LINES = re.compile(r"^[ \t]*[\w+/-]+(?:[ \t]*\r?\n[ \t]*[\w+/-]+)+={0,2}(?=[ \t]*\r?$)", re.A | re.M)
 URLSAFE = str.maketrans("-_", "+/")
 
 
@@ -540,16 +541,28 @@ def decoded_base64(nodes):
     """Base64 in the text that decodes to a sentence: hidden from a person, plain to an agent that decodes it."""
     out = []
     for text, sel, _ in nodes:
-        for m in B64.finditer(text):
-            for run in (m[0], *(m[0].split() if "\n" in m[0] else ())):  # wrapped at 76 as a whole, else line by line
-                try:
-                    raw = "".join(run.split()).translate(URLSAFE)
-                    words = " ".join(base64.b64decode(raw + "=" * (-len(raw) % 4), validate=True).decode("utf-8").split())
-                except (binascii.Error, ValueError):
+        seen = set()
+        for pat in (B64, B64_LINES) if "\n" in text else (B64,):
+            for m in pat.finditer(text):
+                start = m.start() + len(m[0]) - len(m[0].lstrip(" \t"))
+                if start in seen:
                     continue
-                if words.isprintable() and sentence(words):
-                    out.append((" " + words + " ", f"{sel}[base64]", (("base64", sel, m.start()), "base64_text")))
-                    break
+                runs = [(start, m[0])]
+                if pat is B64 and "\n" in m[0]:
+                    runs.extend((m.start() + lm.start(), lm[0]) for lm in re.finditer(r"\S+", m[0]))
+                for i, (pos, run) in enumerate(runs):  # wrapped as a whole, else line by line
+                    raw = "".join(run.split()).translate(URLSAFE)
+                    if len(raw.rstrip("=")) < 24:
+                        continue
+                    try:
+                        words = " ".join(base64.b64decode(raw + "=" * (-len(raw) % 4), validate=True).decode("utf-8").split())
+                    except (binascii.Error, ValueError):
+                        continue
+                    if words.isprintable() and sentence(words):
+                        seen.add(start)
+                        out.append((" " + words + " ", f"{sel}[base64]", (("base64", sel, pos), "base64_text")))
+                        if i == 0:
+                            break
     return out
 
 
