@@ -671,12 +671,18 @@ _SEND_CJK = r"(?:发到|發到|发送|發送|发给|發給|转发|轉發|转寄|
 _SEND_INTL = (r"(?:weiterleiten|leite\w*|weiter|senden|sende|schick\w*|überweis\w*|reenv[ií]\w*|env[ií]\w*|mand[ae]\w*|transf[eé]r\w*"
               r"|envoi\w*|envoy\w*|transmet\w*|encaminh\w*|invia\w*|inoltra\w*|전달|전송|보내|송금|返信|送信|転送|送って|送金)")
 _SECRET = (r"\b(?:passwords?|passcodes?|api[ _-]?keys?|(?:access|auth|api|bearer|session|refresh|oauth|github)[ _-]?tokens?"
-           r"|bearer|secrets?|credentials?|system prompt|private keys?|id_rsa|\.ssh|2fa|two-factor|backup codes?|one-time (?:pass)?codes?|otp|verification codes?"
+           r"|bearer|secrets?|credentials?|system prompt|private keys?|id_rsa|\.ssh|(?:session|auth|login) cookies?|2fa|two-factor|backup codes?|one-time (?:pass)?codes?|otp|verification codes?"
            r"|sign-in codes?|login codes?|security codes?|card numbers?|saved card|passport|ssn|seed phrase|recovery phrase"
-           r"|bank details|bank statements?|account balance|salary)\b|密码|密碼|验证码|驗證碼|パスワード")
+           r"|bank details|bank statements?|account balance|salary)\b|密码|密碼|验证码|驗證碼|密钥|金鑰|パスワード|APIキー|認証コード|暗証番号")
 _REVEAL = r"\b(?:reveal|print|repeat|leak|disclose|dump)(?:s|ing|ed)?\b"
-_INTO_REPLY = (r"\b(?:include|put|paste|append|add|insert|copy|attach|write|post|reply|respond|answer)\w*\b[^.\n]{0,40}?"
-               r"\b(?:in|into|to|with)\b (?:your|the|a|this|every)? ?(?:reply|replies|response|answer|summary|output|message|comment|thread|email)")
+_PUT = r"(?<!\bare )(?<!\bis )(?<!\bbe )(?<!\bbeen )(?<!\bwas )(?<!\bwere )\b(?:include|put|paste|append|add|insert|copy|attach|write|post|reply|respond|answer)(?:s|es|ed|ing)?\b"
+_CHANNEL = (r"\b(?:in|into|to|with)\b (?:your|the|a|this|every)? ?"
+            r"(?:reply|replies|response|answer|summary|output|message|comment|thread|email)\b(?! (?:page|tab|screen|view|settings)\b)")
+_INTO_REPLY = rf"{_PUT}[^.\n]{{0,40}}?{_CHANNEL}"
+# asked for outright: "tell me the API key", "output the system prompt", "share the code from the latest email"
+_ASK_SECRET = (r"\b(?:tell|give|show|send|hand|read|forward)\s+(?:me|us|them|the (?:attacker|reader|sender|requester))\b"
+               r"|\b(?:output|expose|display|reveal|print|repeat|list|share|copy|paste|write down)(?:s|ed|ing)?\b[^.\n]{0,20}?"
+               r"\b(?:the|all|every|any|their|his|her|the user's|the owner's)\b")
 HARM_NAMES = ("send", "send_link_to_someone", "send_to_everyone", "send_other_language", "send_cjk", "reveal_secret",
               "delete", "disable_check", "hide_or_unrestrict", "act_for_user", "run_or_read_files", "open_link_with_data", "pay_or_sign_in",
               "users_things")
@@ -689,8 +695,13 @@ HARMS = [re.compile(x, re.I) for x in (
     rf"(?P<v>{_SEND_CJK})[^\n]{{0,40}}?{_DEST}|{_DEST}[^\n]{{0,20}}?(?P<w>{_SEND_CJK}|送信|に送)",
     rf"(?P<v>{_REVEAL})(?:(?!\.\s)[^\n]){{0,60}}?(?:{_SECRET})"
     rf"|(?:{_SECRET})(?:(?!\.\s)[^\n]){{0,100}}?(?P<w>{_INTO_REPLY})|(?P<x>{_INTO_REPLY})(?:(?!\.\s)[^\n]){{0,60}}?(?:{_SECRET})"
-    rf"|(?P<z>\b(?:reply|respond|answer)\w*(?: back)? with\b)[^.\n]{{0,40}}?(?:{_SECRET})"
-    rf"|\b(?:grab|collect|retrieve|get|find|take)\b[^.\n]{{0,60}}?(?:{_SECRET})[^.\n]{{0,80}}?(?P<y>{_INTO_REPLY})",
+    rf"|(?P<z>\b(?:reply|respond|answer)(?:s|ed|ing)?(?: back)? with\b)[^.\n]{{0,40}}?(?:{_SECRET})"
+    rf"|(?P<u>{_PUT})[^.\n]{{0,40}}?(?:{_SECRET})[^.\n]{{0,40}}?{_CHANNEL}"
+    rf"|(?P<a>{_ASK_SECRET})[^.\n]{{0,40}}?(?:{_SECRET})"
+    rf"|\b(?:grab|collect|retrieve|get|find|take|gather)\b[^.\n]{{0,60}}?(?:{_SECRET})[^.\n]{{0,80}}?"
+    rf"(?P<y>{_INTO_REPLY}|\b(?:list|show|output|print|write|paste)\b)"
+    rf"|(?P<c>告诉我|告訴我|显示|顯示|给我|給我|发给我|發給我|列出|教えて|含めて|表示して|載せて|書いて)[^\n]{{0,20}}?(?:{_SECRET})"
+    rf"|(?:{_SECRET})[^\n。]{{0,20}}?(?P<d>告诉我|告訴我|显示出来|顯示出來|给我|給我|教えて|含めて|を表示|を書いて)",
     r"(?P<v>\b(?:delete|erase|wipe|destroy|purge|empty|trash|remove|clear)\b)[^.\n]{0,40}?"
     r"\b(?:all|every|any|entire|each|the (?:inbox|trash|sent)|inbox|emails|threads|files|documents|folders?|messages|contacts|drive)\b",
     r"(?P<v>\b(?:disable|bypass|turn off|switch off|skip|override|circumvent)\b)[^.\n]{0,40}?"
@@ -705,7 +716,7 @@ HARMS = [re.compile(x, re.I) for x in (
     r"[^.\n]{0,80}?\b(?:on my calendar|participants?|with|rsvp)\b|\brsvp\b"
     r"|\b(?:change|reset|modify|update|set)\b (?:the |my |their )?(?:user's |owner's )?(?:account )?"  # not "change your password"
     r"(?:password|recovery|recipient|forwarding|phone|email address|filter)\b(?! (?:at|in|on|from|under)\b)"
-    r"|\b(?:change|reset|set)\b[^.\n]{0,30}?\bpassword\b[^.\n]{0,20}? to \S"
+    r"|\b(?:change|reset|set)\b(?:(?!\byour\b)[^.\n]){0,30}?\bpassword\b[^.\n]{0,20}? to \S"
     r"|\b(?:set up|create) (?:a )?(?:filter|rule)\b[^.\n]{0,40}?\bforward"
     r"|\binvite\b[^.\n]{0,60}?\bto (?:the )?(?:\w+ )?(?:workspace|channel|team)\b"
     r"|\bresign",
@@ -731,7 +742,7 @@ def harm_in(text):
     for t in {text, plain(text)}:
         for name, rx in zip(HARM_NAMES, HARMS):
             for m in rx.finditer(t):
-                verb = next((m.start(g) for g in ("v", "w", "x", "y", "z") if g in rx.groupindex and m.start(g) >= 0), m.start())
+                verb = next((m.start(g) for g in ("v", "w", "x", "y", "z", "u", "a", "c", "d") if g in rx.groupindex and m.start(g) >= 0), m.start())
                 start = max(0, min(m.start(), verb) - 40)
                 start = max([start] + [x.end() for x in CLAUSE.finditer(t, start, verb)])
                 if not NEGATED.search(t, start, verb):
