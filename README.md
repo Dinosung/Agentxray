@@ -7,6 +7,7 @@
 [![Version 0.7.0](https://img.shields.io/badge/version-0.7.0-green.svg)](https://github.com/Dinosung/Agentxray/releases)
 [![Open source](https://img.shields.io/badge/open%20source-yes-brightgreen.svg)](https://github.com/Dinosung/Agentxray)
 [![No server needed](https://img.shields.io/badge/runs-locally-lightgrey.svg)](#privacy)
+[![M8ven Score](https://m8ven.ai/badge/mcp/dinosung-agentxray-z2kk3p?v=7fc1add46b11ff715bda8a20ecbf4e14)](https://m8ven.ai/mcp/dinosung-agentxray-z2kk3p?s=readme)
 
 English | [中文（繁體／简体）](README.zh-TW.md)
 
