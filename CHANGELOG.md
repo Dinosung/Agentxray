@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.1
+
+- **Programs say where they would connect** (#52, by @k9ddo). A program's embedded addresses are reported as a `low` reason: Telegram bots, Discord webhooks, raw Pastebin links, IP:port addresses and other web hosts, skipping the certificate and schema addresses ordinary programs carry. Only the host name and a label reach the advice (`api.telegram.org (Telegram bot)`), never a path or a bot token, and at most 200 matches are read per program. It changes no verdict.
+- Only a plain host name (letters, digits, dots, dashes and a port) is reported, so text in a hostile address can't reach the assistant.
+
 ## 0.9.0
 
 - **Shortcuts and programs say why they're dangerous.** A file that runs code was already `danger`; now the advice says what it would do, read from its bytes without running it.

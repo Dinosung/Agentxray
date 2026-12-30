@@ -223,10 +223,10 @@ def _format_contact(text):
         authority = text.split("://", 1)[1].split("/", 1)[0].split("?", 1)[0].split("#", 1)[0]
         if "@" in authority:
             authority = authority.rsplit("@", 1)[1]
-        host = authority.split(":", 1)[0].lower()
-        if "." not in host or not re.search(r"[a-z0-9]", host):
-            return None, False
-        return authority.lower(), False
+        authority = authority.lower()
+        if not re.fullmatch(r"[a-z0-9-]+(?:\.[a-z0-9-]+)+(?::\d{1,5})?", authority):
+            return None, False  # only a plain host name (and port) reaches the advice, never other text
+        return authority, False
     return None, False
 
 
