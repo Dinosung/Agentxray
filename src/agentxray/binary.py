@@ -32,6 +32,49 @@ DOWNLOAD = {"urldownloadtofilea", "urldownloadtofilew", "internetopenurla", "int
 KEYS = {"setwindowshookexa", "setwindowshookexw", "getasynckeystate", "getkeystate", "registerrawinputdevices"}
 VERSION_KEYS = ("OriginalFilename", "InternalName", "ProductName", "FileDescription", "CompanyName")
 STEPS = 4096  # import entries walked per program, however the table is laid out
+MAX_CONTACT_MATCHES = 200  # cap total regex matches scanned per program
+_URL_CHARS = rb"[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]"
+
+
+def _wide_chars(chars, lo, hi):
+    return rb"(?:" + chars + rb"\0){" + str(lo).encode() + rb"," + str(hi).encode() + rb"}"
+
+
+def _wide_lit(text):
+    return b"".join(bytes([b, 0]) for b in text)
+
+
+# Bounded ASCII and UTF-16LE patterns sharing _URL_CHARS.
+CONTACTS_ASCII = re.compile(
+    rb"https?://" + _URL_CHARS + rb"{4,200}"
+    rb"|api\.telegram\.org/bot" + _URL_CHARS + rb"{0,160}"
+    rb"|discord(?:app)?\.com/api/webhooks" + _URL_CHARS + rb"{0,160}"
+    rb"|pastebin\.com/raw" + _URL_CHARS + rb"{0,160}",
+    re.I,
+)
+CONTACTS_IP = re.compile(rb"(?<![0-9.])[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}:[0-9]{2,5}(?![0-9.])")
+_WIDE_HINTS = (_wide_lit(b"http"), _wide_lit(b"HTTP"), _wide_lit(b"telegram"),
+               _wide_lit(b"discord"), _wide_lit(b"pastebin"))
+CONTACTS_WIDE = re.compile(
+    rb"(?:h\0t\0t\0p\0(?:s\0)?:\0/\0/\0" + _wide_chars(_URL_CHARS, 4, 200)
+    + rb"|a\0p\0i\0\.\0t\0e\0l\0e\0g\0r\0a\0m\0\.\0o\0r\0g\0/\0b\0o\0t\0" + _wide_chars(_URL_CHARS, 0, 160)
+    + rb"|d\0i\0s\0c\0o\0r\0d\0(?:a\0p\0p\0)?\0\.\0c\0o\0m\0/\0a\0p\0i\0/\0w\0e\0b\0h\0o\0o\0k\0s\0"
+    + _wide_chars(_URL_CHARS, 0, 160)
+    + rb"|p\0a\0s\0t\0e\0b\0i\0n\0\.\0c\0o\0m\0/\0r\0a\0w\0" + _wide_chars(_URL_CHARS, 0, 160) + rb")",
+    re.I,
+)
+NOTABLE_CONTACT = re.compile(
+    r"api\.telegram\.org/bot|discord(?:app)?\.com/api/webhooks|pastebin\.com/raw|^\d{1,3}(?:\.\d{1,3}){3}:\d{2,5}$",
+    re.I,
+)
+BENIGN_CONTACT = re.compile(
+    r"^(?:https?://)?(?:[^/]*\.)?(?:digicert\.com|symantec\.com|verisign\.com|globalsign\.com|sectigo\.com"
+    r"|thawte\.com|entrust\.net|usertrust\.com|comodoca\.com|godaddy\.com|letsencrypt\.org|identrust\.com"
+    r"|w3\.org|xmlsoap\.org|purl\.org|json-schema\.org|openssl\.org|gnu\.org|adobe\.com"
+    r"|schemas\.microsoft\.com|go\.microsoft\.com|aka\.ms|crl\.[^/]+|ocsp\.[^/]+"
+    r"|microsoft\.com/pki(?:ops)?|www\.microsoft\.com/windows0?$|apple\.com/appleca|localhost|127\.0\.0\.1|0\.0\.0\.0)(?:[:/]|$)",
+    re.I,
+)
 
 
 def shortcut(data):
@@ -146,7 +189,82 @@ def program_facts(data):
     except (struct.error, IndexError):
         return None
     return {"packers": sorted({n for n, *_ in sections} & PACKERS),
-            "imports": imports(data, directory, sections, wide), "version": version_strings(data)}
+            "imports": imports(data, directory, sections, wide), "version": version_strings(data),
+            "contacts": contact_strings(data)}
+
+
+def _valid_ip_port(text):
+    host, _, port_s = text.rpartition(":")
+    if not port_s.isdigit():
+        return False
+    port = int(port_s)
+    if not (1 <= port <= 65535):
+        return False
+    parts = host.split(".")
+    if len(parts) != 4 or not all(p.isdigit() and 0 <= int(p) <= 255 for p in parts):
+        return False
+    return host not in ("0.0.0.0", "127.0.0.1")
+
+
+def _format_contact(text):
+    """Return a safe host/label representation with no URL path or secret token."""
+    lower = text.lower()
+    if "api.telegram.org/bot" in lower:
+        return "api.telegram.org (Telegram bot)", True
+    if "discordapp.com/api/webhooks" in lower:
+        return "discordapp.com (Discord webhook)", True
+    if "discord.com/api/webhooks" in lower:
+        return "discord.com (Discord webhook)", True
+    if "pastebin.com/raw" in lower:
+        return "pastebin.com (raw paste)", True
+    if re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}:\d{2,5}", text):
+        return (text, True) if _valid_ip_port(text) else (None, False)
+    if re.match(r"https?://", text, re.I):
+        authority = text.split("://", 1)[1].split("/", 1)[0].split("?", 1)[0].split("#", 1)[0]
+        if "@" in authority:
+            authority = authority.rsplit("@", 1)[1]
+        host = authority.split(":", 1)[0].lower()
+        if "." not in host or not re.search(r"[a-z0-9]", host):
+            return None, False
+        return authority.lower(), False
+    return None, False
+
+
+def contact_strings(data, limit=3):
+    """Up to limit notable network hosts/labels embedded as ASCII or UTF-16LE strings in data."""
+    if not data:
+        return []
+    candidates = []
+    remaining = MAX_CONTACT_MATCHES
+
+    def _collect(regex, encoding):
+        nonlocal remaining
+        for m in regex.finditer(data):
+            if remaining <= 0:
+                break
+            candidates.append(m.group(0).decode(encoding, "ignore"))
+            remaining -= 1
+
+    if remaining > 0 and (b"://" in data or b"telegram" in data or b"discord" in data or b"pastebin" in data):
+        _collect(CONTACTS_ASCII, "ascii")
+    if remaining > 0:
+        _collect(CONTACTS_IP, "ascii")
+    if remaining > 0 and any(h in data for h in _WIDE_HINTS):
+        _collect(CONTACTS_WIDE, "utf-16-le")
+
+    notable, other, seen = [], [], set()
+    for raw in candidates:
+        text = raw.strip().rstrip(".,;:'\")>]}")
+        if len(text) < 6 or BENIGN_CONTACT.search(text):
+            continue
+        label, is_notable = _format_contact(text)
+        if not label or label in seen:
+            continue
+        seen.add(label)
+        (notable if is_notable else other).append(label[:160])
+        if len(notable) >= limit:
+            break
+    return (notable + other)[:limit]
 
 
 def imports(data, directory, sections, wide):

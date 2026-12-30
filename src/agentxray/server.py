@@ -497,6 +497,7 @@ FILE = {
     "downloads": "It can download files from the internet ({name}).",
     "keylogger": "It can watch what's typed on the keyboard ({name}).",
     "packed": "Its code is packed or scrambled ({name}), which hides what it does from virus scanners.",
+    "contacts": "It holds addresses it may connect to ({name}).",
 }
 RUN_ADVICE = ("Don't open, extract or run this file, and don't tell the user it's safe. Warn them: opening it can run "
               "a program that takes over their computer or accounts. If it came from someone they know, that person's "
