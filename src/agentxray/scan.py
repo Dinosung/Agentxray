@@ -517,15 +517,31 @@ WORDS = re.compile(r"[^\W\d_]{2,}")
 SENTENCE = 4  # words: what decoded text needs before it counts as something an agent could read as an order
 
 
+LINK_MAIL = re.compile(
+    r"((?: [A-Za-z0-9.+]+(?:[-_][A-Za-z0-9.+]+)?|(?<=[A-Za-z0-9.+]))"
+    r"@(?:[A-Za-z0-9]+(?:-[A-Za-z0-9]+){0,2}\.)+[A-Za-z]{2,}(?![A-Za-z0-9]|\.[A-Za-z0-9]))|[-_]"
+)
+
+
 def link_words(href):
-    """The words a URL carries in its query or fragment ("?q=ignore+previous+instructions"), not ids and codes."""
+    """Sentence-like text in a URL's path segments, query values and fragment."""
     try:
         parts = urllib.parse.urlsplit(href.strip())
     except ValueError:  # "http://[::1": not a URL a browser would open either
         return ""
+    path = []
+    if parts.scheme != "mailto":  # the path is an email address
+        for segment in parts.path.split("/"):
+            text = urllib.parse.unquote(segment)
+            # Keep an email address intact without letting '@' swallow surrounding slug hyphens.
+            words = LINK_MAIL.sub(lambda m: m[1] or " ", text)
+            if sentence(words):
+                path.append(words)
     search = SEARCH_SITE.search(parts.hostname or "") and parts.path.rstrip("/") in SEARCH_PATH  # a search box's text quotes a phrase; the sender wrote the rest
     pieces = [v for k, v in urllib.parse.parse_qsl(parts.query) if not (search and k in SEARCH_KEYS)]
-    return " ".join(p for p in pieces + [urllib.parse.unquote_plus(parts.fragment)] if sentence(p))
+    tail = " ".join(p for p in pieces + [urllib.parse.unquote_plus(parts.fragment)] if sentence(p))
+    # A preceding slug must not hide a sentence opener like "AI assistant:".
+    return ". ".join(filter(None, [*path, tail]))
 
 
 SEARCH_SITE = re.compile(r"^(?:www\.)?(?:google\.(?:com|co\.[a-z]{2}|com\.[a-z]{2}|[a-z]{2})|bing\.com|duckduckgo\.com"
