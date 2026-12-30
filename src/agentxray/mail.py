@@ -1,13 +1,15 @@
 """Mail input: walk the MIME tree and feed text/html and text/plain parts to the scan pipeline.
 
 Attachments, calendar invites and file names are checked too: an agent may read them though the user never opens
-them. Their text counts for findings only, never for the visible text.
+them. Their text counts for findings only, never for the visible text. Each attachment is also checked as a file:
+a program, or a zip holding one, is what the user would run by opening it.
 """
 
 import email
 import email.policy
 import re
 
+from agentxray.files import inspect_file
 from agentxray.scan import escape, html_nodes, result, scan
 
 ATTACHED_TEXT = ("text/plain", "text/html", "text/csv", "text/markdown")
@@ -30,6 +32,9 @@ def inspect_email(raw: bytes, *, mode: str = "strip", attachments: bool = True):
     for label, ctype, body in extras(msg) if attachments else ():
         nodes, lang = html_nodes(body) if ctype == "text/html" else ([(body, "", None)], None)
         findings += scan(nodes, lang, label, mode)[1]
+    for part in msg.walk():
+        if part.get_filename() and not part.is_multipart():
+            findings += inspect_file(part.get_filename(), part.get_payload(decode=True) or b"").findings
     return result("\n\n".join(texts["text/html"] or texts["text/plain"]), findings)
 
 
