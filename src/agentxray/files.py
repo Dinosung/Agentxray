@@ -12,6 +12,8 @@ import struct
 import unicodedata
 import zipfile
 
+from agentxray.binary import LNK_HEADER, REMOTE_CONTROL, program_facts, shortcut
+from agentxray import binary
 from agentxray.scan import escape, finding, result
 
 # Opening these runs code on Windows or a Mac, or hands it to something that does
@@ -35,6 +37,8 @@ ON_COMPUTER = re.compile(r"(?:電腦|电脑)\s*(?:版|上)?\s*(?:查閱|查阅|�
                          r"|(?:用|以|使用|在)\s*(?:電腦|电脑)|パソコンで|컴퓨터(?:에서|로)|\bPC\s*(?:で|版|에서)"
                          r"|\b(?:open|view|read|run)\b[^.\n]{0,24}\b(?:on|from|with|using) (?:a |an |your )?"
                          r"(?:pc|computer|desktop|laptop|windows)\b", re.I)
+LINK_SIZE = 64 * 1024  # a shortcut is a few kilobytes
+SCAN = 16 * 1024 * 1024  # bytes of a program read for its imports and version strings
 HEAD = 4096  # bytes read from the start of a file or member
 DEPTH = 3  # zips inside zips that are listed
 NESTED = 20 * 1024 * 1024  # largest zip inside a zip that is read to list it
@@ -50,7 +54,8 @@ def inspect_file(name, data=None):
     name = name or ""
     findings, part = [], f"file: {escape(name)[:100]}"
     source = io.BytesIO(data) if isinstance(data, (bytes, bytearray, memoryview)) else data
-    risky = look(name, peek(source), source, part, findings, 0, False, [BUDGET])
+    budget = [BUDGET]
+    risky = look(name, peek(source), source, part, findings, 0, False, budget, lambda n: whole(source, n, budget))
     if risky and ON_COMPUTER.search(unicodedata.normalize("NFKC", name)):
         add(findings, "open_on_computer", "medium", part, name)
     return result("", findings)
@@ -63,8 +68,9 @@ def kind_of(name):
     return base, kinds[-1] if kinds else "", kinds[-2] if len(kinds) > 1 else ""
 
 
-def look(name, head, source, part, findings, depth, project, budget):
-    """Add findings for one file or archive member; True if it runs code or holds things that might."""
+def look(name, head, source, part, findings, depth, project, budget, fetch=None):
+    """Add findings for one file or archive member; True if it runs code or holds things that might.
+    fetch(n): up to n bytes of it, read only for a shortcut or a program."""
     base, kind, before = kind_of(name)
     label = name or "this file"
     risky = True
@@ -88,9 +94,64 @@ def look(name, head, source, part, findings, depth, project, budget):
     if program(head) and kind not in BINARY:
         risky = True
         add(findings, "disguised" if kind else "hidden_program", "high", part, label)
+    if fetch and (kind == "lnk" or head.startswith(LNK_HEADER)):
+        link = shortcut(fetch(LINK_SIZE))
+        if link:
+            risky = True
+            inspect_shortcut(link, label, part, findings)
+    elif fetch and program(head) and head[:2] == b"MZ":
+        facts = program_facts(fetch(SCAN))
+        if facts:
+            inspect_program(facts, base, label, part, findings)
     if source is not None and (head.startswith(b"PK") or kind in ZIPS):
         risky = listing(source, part, findings, depth, budget) or risky
     return risky
+
+
+def inspect_shortcut(link, label, part, findings):
+    """Say what a shortcut would run: the X-ray shows "a shortcut", this shows the command behind it."""
+    command = f"{link['target']} {link['arguments']}".strip()
+    why = binary.dangerous_command(link)
+    if why:
+        add(findings, f"shortcut_{why}", "high", part, f"{label}: {' '.join(command.split())[:300]}")
+    elif command:
+        add(findings, "shortcut_target", "low", part, f"{label}: {command[:300]}")
+    if link["minimized"] and why:
+        add(findings, "shortcut_hidden", "low", part, label)
+    if re.search(r"\.(?:pdf|docx?|xlsx?|jpe?g|png)\b|acrobat|winword|excel|imageres|shell32", link["icon"], re.I) \
+            and not re.search(r"\.(?:pdf|docx?|xlsx?|jpe?g|png)$", link["target"], re.I):
+        add(findings, "shortcut_icon", "low", part, f"{label}: {link['icon'][:200]}")
+
+
+def inspect_program(facts, base, label, part, findings):
+    """What a Windows program is and asks for, from its headers; each is a reason, not a verdict."""
+    named = " ".join(facts["version"].get(k, "") for k in ("OriginalFilename", "ProductName", "FileDescription",
+                                                           "InternalName", "CompanyName"))
+    tool = REMOTE_CONTROL.search(named)
+    if tool:
+        add(findings, "remote_control", "high", part, f"{label}: {tool.group(0)}")
+    original = facts["version"].get("OriginalFilename", "")
+    if original and kind_of(original)[0].lower() != base.lower() and not tool:
+        add(findings, "renamed", "low", part, f"{label}: {original[:100]}")
+    for tech, names in (("injects", binary.INJECT), ("downloads", binary.DOWNLOAD), ("keylogger", binary.KEYS)):
+        found = sorted(facts["imports"] & names)
+        if len(found) >= (2 if tech == "injects" else 1):
+            add(findings, tech, "low", part, f"{label}: {', '.join(found[:4])}")
+    if facts["packers"]:
+        add(findings, "packed", "low", part, f"{label}: {', '.join(facts['packers'])}")
+
+
+def whole(source, n, budget):
+    if source is None or budget[0] <= 0:
+        return b""
+    try:
+        source.seek(0)
+        data = source.read(min(n, budget[0]))
+        source.seek(0)
+    except (OSError, ValueError):
+        return b""
+    budget[0] -= len(data)
+    return data
 
 
 def program(head):
@@ -142,7 +203,8 @@ def listing(source, part, findings, depth, budget):
                         inner = io.BytesIO(whole) if len(whole) == info.file_size else None  # the budget ran out
                 if inner is None and (kind == "zip" or head.startswith(b"PK")) and kind not in ZIPS - {"zip"}:
                     add(findings, "nested_archive", "medium", member, info.filename)  # too deep, big or locked to list
-                look(info.filename, head, inner, member, findings, depth + 1, project, budget)
+                fetch = (lambda size, info=info: read(z, info, size, budget)) if not locked and n < MEMBERS else None
+                look(info.filename, head, inner, member, findings, depth + 1, project, budget, fetch)
         return True
     except (zipfile.BadZipFile, zipfile.LargeZipFile, NotImplementedError, RuntimeError, OSError, EOFError,
             ValueError, KeyError, struct.error):

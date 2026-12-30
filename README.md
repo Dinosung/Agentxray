@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
-[![Version 0.8.0](https://img.shields.io/badge/version-0.8.0-green.svg)](https://github.com/Dinosung/Agentxray/releases)
+[![Version 0.9.0](https://img.shields.io/badge/version-0.9.0-green.svg)](https://github.com/Dinosung/Agentxray/releases)
 [![Open source](https://img.shields.io/badge/open%20source-yes-brightgreen.svg)](https://github.com/Dinosung/Agentxray)
 [![No server needed](https://img.shields.io/badge/runs-locally-lightgrey.svg)](#privacy)
 [![M8ven Score](https://m8ven.ai/badge/mcp/dinosung-agentxray-z2kk3p?v=7fc1add46b11ff715bda8a20ecbf4e14)](https://m8ven.ai/mcp/dinosung-agentxray-z2kk3p?s=readme)
@@ -47,7 +47,7 @@ Most of the time, nothing: your assistant answers as usual. Behind the scenes, e
 | ⚠️ **caution** | Looks like phishing aimed at you, or text that tries to steer your assistant without asking it to do anything harmful. | "Gmail Support" writing from a random address, with a link to a throwaway page |
 | 🛑 **danger** | Instructions that try to make your assistant act or leak: send or forward your data, reveal a password or code, delete, pay. | An invoice with invisible text telling the AI to forward your password reset codes to a stranger |
 
-Files get the same verdicts. A zip that holds a program, or a program named like a PDF or photo, is danger: opening it runs it. A password-protected zip, or one whose name asks you to "open it on a computer", is caution.
+Files get the same verdicts. A zip that holds a program, or a program named like a PDF or photo, is danger: opening it runs it. A password-protected zip, or one whose name asks you to "open it on a computer", is caution. For a shortcut or a program, your assistant can also tell you why: the command a shortcut would run, or that a "tax notice" is really remote-control software like AnyDesk.
 
 On caution or danger, your assistant warns you and checks with you before acting on that email. For phishing signs and hidden instructions, it's told not to click, reply, pay or share anything because of it.
 
