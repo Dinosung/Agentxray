@@ -139,6 +139,8 @@ def inspect_program(facts, base, label, part, findings):
             add(findings, tech, "low", part, f"{label}: {', '.join(found[:4])}")
     if facts["packers"]:
         add(findings, "packed", "low", part, f"{label}: {', '.join(facts['packers'])}")
+    if facts.get("contacts"):
+        add(findings, "contacts", "low", part, f"{label}: {', '.join(facts['contacts'][:3])}")
 
 
 def whole(source, n, budget):

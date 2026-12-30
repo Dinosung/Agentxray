@@ -160,3 +160,35 @@ def test_reading_stops_when_the_budget_is_spent():
     from agentxray.files import read
     with zipfile.ZipFile(io.BytesIO(zipped({"x.lnk": b"\0" * 100_000}))) as z:
         assert read(z, z.infolist()[0], 65536, [-1]) == b""
+
+
+def test_contact_strings_reports_bot_urls_and_skips_cert_urls():
+    payload = (
+        b"http://ocsp.digicert.com\0"
+        b"http://crl3.digicert.com/DigiCert.crl\0"
+        b"http://schemas.microsoft.com/SMI/2005/WindowsSettings\0"
+        b"https://api.telegram.org/bot123456:TESTTOKEN/sendMessage\0"
+        b"https://discord.com/api/webhooks/123456/abcdef\0"
+    )
+    data = pe() + payload
+    r = inspect_file("notice.exe", data)
+    assert ids(r)["contacts"] == "low"
+    excerpts = " ".join(f["excerpt"] for f in r.findings if f["technique"] == "contacts")
+    assert "api.telegram.org/bot" in excerpts
+    assert "discord.com/api/webhooks" in excerpts
+    assert "digicert.com" not in excerpts
+    assert "schemas.microsoft.com" not in excerpts
+    assert "api.telegram.org/bot" in advice("notice.exe", data)
+
+
+def test_contact_strings_finds_utf16_and_ipv4_port_and_bounds_time():
+    import time
+    from agentxray.binary import contact_strings
+    wide = "https://discord.com/api/webhooks/999/secret".encode("utf-16-le")
+    found = contact_strings(wide + b"\0" + b"203.0.113.9:4444\0" + b"http://www.w3.org/2001/XMLSchema\0")
+    assert any("discord.com/api/webhooks/999/secret" in s for s in found)
+    assert "203.0.113.9:4444" in found
+    assert not any("w3.org" in s for s in found)
+    big = b"\x00" * (16 * 1024 * 1024)
+    start = time.time()
+    assert contact_strings(big) == [] and time.time() - start < 1
