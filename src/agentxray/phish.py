@@ -59,9 +59,18 @@ BRANDS = {
     "微软": ("microsoft.com", "office.com", "microsoftonline.com"), "亞馬遜": ("amazon.com",),
     "亚马逊": ("amazon.com",),
 }
+# Stick to the listed sender domains for these brands: post.japanpost.jp doesn't imply post.uk.
+JA_KO_BRANDS = {
+    "三菱ufj": ("mufg.jp",), "ゆうちょ": ("jp-bank.japanpost.jp",), "三井住友": ("smbc.co.jp", "smbc-card.com"),
+    "楽天": ("rakuten.co.jp", "rakuten-card.co.jp"), "メルカリ": ("mercari.jp", "mercari.com"),
+    "ヤマト運輸": ("kuronekoyamato.co.jp",), "日本郵便": ("post.japanpost.jp",),
+    "국민은행": ("kbstar.com",), "kb국민은행": ("kbstar.com",), "kb 국민은행": ("kbstar.com",),
+    "쿠팡": ("coupang.com",), "네이버": ("navercorp.com",),  # naver.com is free mail
+}
+BRANDS.update(JA_KO_BRANDS)
 # Brands that are also first names or words: on their own ("Chase"), they claim the brand only from a lookalike
 # domain ("chase-alerts.example"), since a friend named Chase writes from chase.miller@gmail.com.
-NAMES = {"chase", "apple", "meta", "norton", "steam", "ledger", "tether", "玉山", "蘋果", "苹果"}
+NAMES = {"chase", "apple", "meta", "norton", "steam", "ledger", "tether", "玉山", "蘋果", "苹果", "楽天"}
 LOOKALIKE = str.maketrans("аеорсухіѕјӏοαΑВЕКМНОРСТХ", "aeopcyxisjloaABEKMHOPCTX")  # Cyrillic and Greek
 # Words a fake sender adds around a brand ("Apple ID Support Team"). A name that is a brand and nothing but
 # these words claims to be that brand; "Apple Valley Dental" or "Chase Miller" doesn't.
@@ -103,11 +112,16 @@ LURE_INTL = re.compile(
     r"\b(?:parabens|voce ganhou|voce foi selecionad[oa]|has ganado|ganaste|felicitations"
     r"|vous avez gagne|vous avez ete selectionnee?|herzlichen gluckwunsch|wir gratulieren|sie haben gewonnen"
     r"|gewinnen sie|gefeliciteerd|je hebt gewonnen|resgate (?:seus|os) pontos|freispiele|rodadas gratis)\b", re.I)
-# Chinese has no spaces, so a Chinese brand claims to be that brand when the rest of the name is these words.
+# A brand and words like "support" can run together without spaces in a display name.
 CJK = re.compile(r"[\u4e00-\u9fff]")
+KANA = re.compile(r"[\u3040-\u30ff]")
+HANGUL = re.compile(r"[\uac00-\ud7a3]")
 ZH_GENERIC = re.compile(r"客戶服務|客户服务|客服|服務|服务|中心|通知|安全|團隊|团队|帳戶|账户|帳號|账号|商業銀行|商业银行|銀行"
                         r"|银行|官方|系統|系统|支付|會員|会员|小組|小组|部門|部门|股份有限公司|有限公司|公司|網路|网络|線上|在线"
                         r"|信用卡|國際|国际|商城|購物|购物|網|网")
+JA_GENERIC = re.compile(r"お客さま|お客様|カスタマー|サポート|センター|サービス|セキュリティ|アカウント|カード|市場|公式"
+                        r"|株式会社|事務局|お知らせ|配送|チーム|ダイレクト")
+KO_GENERIC = re.compile(r"고객|센터|지원|서비스|보안|계정|카드|은행|공식|주식회사|안내|배송|알림|멤버십|팀")
 URGENCY_ZH = re.compile(
     r"(?:帳戶|账户|帳號|账号|信用卡|卡片|會員|会员)\S{0,6}?(?:凍結|冻结|停用|鎖定|锁定|暫停|暂停|封鎖|封锁|限制|註銷|注销|關閉|关闭)"
     r"|立即(?:驗證|验证)|最[後后](?:通知|警告|提醒|期限)|異常(?:登入|登錄|活動)|异常(?:登录|活动)"
@@ -116,6 +130,34 @@ URGENCY_ZH = re.compile(
 LURE_ZH = re.compile(r"恭喜(?:您|你)?(?:獲得|获得|中獎|中奖|得獎|得奖|被選中|被选中)|(?:領取|领取)(?:獎品|奖品|獎金|奖金|禮品|礼品)"
                      r"|免[費费](?:贈送|赠送|領取|领取)|日[賺赚]|高[額额]回[報报]|穩[賺赚]|稳赚|保[證证]獲利|保证获利"
                      r"|投[資资]機會|投资机会|在家工作|輕鬆兼職|轻松兼职")
+# A deadline needs an action: shops also promise to ship or deliver within 24 hours.
+URGENCY_JA = re.compile(
+    r"(?:アカウント|口座|カード)(?:\s*の?\s*(?:ご?利用|使用))?\s*[がはを]?\s*(?:一時(?:的に)?|永久に)?\s*(?:停止|凍結|ロック|制限|無効化)"
+    r"(?!\s*[をが]?\s*解除(?:しました|されました))"
+    r"|(?:支払い|決済|引き落とし)\s*[にがは]?\s*(?:失敗|拒否|(?:確認)?できません|エラー)"
+    r"|本人(?:確認|認証)\s*(?:が必要|を\s*(?:行って|完了して|して)ください|[のを]\s*お願い)"
+    r"|(?:至急|今すぐ|直ちに|(?:24|48|72)\s*時間以内に?)\s*(?:アカウントを|口座を)?\s*"
+    r"(?:(?:本人確認|ご?確認|認証|更新|ログイン|お支払い|対応)\s*(?:(?:を\s*完了して|して)?ください|が必要|$)"
+    r"|再配達\s*(?:を\s*申し込んで|の手続きをして)ください)"
+    r"|(?:本日(?:中)?に?|まもなく)\s*(?:有効)?期限が?切れ|(?:保管|有効)期限が\s*(?:迫って|切れ|本日|まもなく)"
+    r"|再配達\s*(?:には|のために)?\s*(?:手数料|料金|送料)\s*(?:のお?支払い|が必要)", re.MULTILINE)
+URGENCY_KO = re.compile(
+    r"(?:계정|계좌|카드)(?:\s*(?:사용|이용))?(?:\s*[이가은는을를])?\s*(?:일시(?:적으로)?|영구적으로)?\s*"
+    r"(?:정지|중지|중단|동결|잠금|잠겼|잠겨|제한|차단|비활성화)(?!\s*[이가]?\s*해제되)"
+    r"|(?:결제|납부|출금)(?:\s*[이가에])?\s*(?:실패|거절|오류|되지\s*않)"
+    r"|(?:오늘|금일|곧)\s*(?:유효\s*기간이?\s*)?만료|(?:보관|유효)\s*기간이?\s*(?:곧|오늘|금일)?\s*만료"
+    r"|본인\s*(?:인증|확인)\s*이\s*필요"
+    r"|(?:본인\s*(?:인증|확인)|재배송을?\s*위해\s*(?:(?:배송비|수수료)(?:\s*를)?\s*(?:결제|납부)|주소(?:\s*를)?\s*확인)"
+    r"|(?:즉시|지금\s*바로|(?:24|48|72)\s*시간\s*이내에?)\s*(?:계정(?:\s*을)?\s*)?(?:확인|인증|갱신|로그인|결제|재배송(?:\s*을)?\s*신청))"
+    r"(?:\s*[을를])?\s*(?:완료|진행)?(?:하세요|해\s*주세요|하십시오|해야)")
+LURE_JA = re.compile(r"当選(?:しました|されました|おめでとう|のお知らせ)|(?:円|賞品|景品)が当たりました"
+                     r"|(?:賞金|景品|当選金|還付金|返金)\s*をお?受け取(?:りください|ってください|るには|る$)"
+                     r"|(?:未受領|未請求)の(?:還付金|返金|当選金)|還付金があります|返金を申請してください", re.MULTILINE)
+LURE_KO = re.compile(r"당첨(?:되셨|되었|됐|을?\s*축하)|(?:경품|상품권|상금|당첨금|환급금|환불금)(?:\s*[을를])?\s*"
+                     r"(?:(?:수령|신청)하세요|받으세요|받기)|(?:미수령|미지급|숨은)\s*(?:환급금|환불금|당첨금)"
+                     r"|환급금이\s*(?:발생|있습니다)")
+LOGIN_LINK = re.compile(r"リンク\s*(?:から|より)\s*ログイン\s*して\s*本人(?:確認|認証)"
+                        r"|링크\s*(?:에서|로|를\s*통해)\s*로그인\s*(?:하여|해서|후)\s*본인\s*(?:인증|확인)")
 FILLER = 500  # characters of hidden text, outside comments and attributes, that no ordinary email needs
 
 
@@ -136,9 +178,10 @@ def phishing(*, sender="", subject="", html=None, text=None, to="", recipient=""
     if "@" in address and domain and not REAL_DOMAIN.fullmatch(domain):  # not "MAILER-DAEMON" or a bare name
         add("impossible_domain", "medium", f"sent from {domain}, a domain no mail can come from")
     brand = claimed_brand(name)
-    if brand in NAMES and normalize(name).strip(" .").lower() == brand and brand not in domain:
+    if (brand in NAMES and normalize(name).strip(" .").lower() == brand and brand not in domain
+            and not any(d.split(".")[0] in domain for d in BRANDS[brand] if len(d.split(".")[0]) >= 4)):
         brand = None  # "Chase <chase.miller@gmail.com>": a person
-    if brand and domain and not owned(domain, BRANDS[brand]):
+    if brand and domain and not owned(domain, BRANDS[brand], country=brand not in JA_KO_BRANDS):
         add("brand_impersonation", "medium", f"display name claims {brand}, sent from {domain}")
     shown = re.search(r"[\w.+-]+@([\w-]+(?:\.[\w-]+)+)", name)
     if shown and domain and " via " not in name and not owned(domain, (shown.group(1).lower(),)):
@@ -160,10 +203,16 @@ def phishing(*, sender="", subject="", html=None, text=None, to="", recipient=""
     # hidden text too: a preheader is hidden in the body but is the preview line an inbox shows
     body = normalize(" ".join(t for t, _, _ in nodes) if html else (text or ""))
     weak = []
-    folded = fold(f"{subject}\n{body}")
-    if URGENCY.search(folded) or URGENCY_INTL.search(folded) or URGENCY_ZH.search(folded):
+    # Folding accents also drops kana voicing marks and breaks Hangul syllables into letters.
+    message = f"{normalize(subject)}\n{body}"
+    folded = fold(message)
+    if (URGENCY.search(folded) or URGENCY_INTL.search(folded) or URGENCY_ZH.search(folded)
+            or URGENCY_JA.search(message) or URGENCY_KO.search(message)):
         weak.append(("urgency", "pressure: an account blocked, a payment failed, act now"))
-    if LURE.search(folded) or LURE_INTL.search(folded) or LURE_ZH.search(folded):
+        if LOGIN_LINK.search(message):
+            weak.append(("login_link", "asked to sign in through a link to verify identity"))
+    if (LURE.search(folded) or LURE_INTL.search(folded) or LURE_ZH.search(folded)
+            or LURE_JA.search(message) or LURE_KO.search(message)):
         weak.append(("lure", "a prize, a gift, an easy job or easy money"))
     if not hidden_flagged and hidden_filler(nodes) >= FILLER:
         weak.append(("hidden_filler", "a large block of hidden text, a trick to get past spam filters"))
@@ -208,8 +257,10 @@ def decoded(header):
 def claimed_brand(name):
     """The brand a name claims: the brand, maybe with GENERIC words around it, or "... via <brand>"."""
     # "Mcafee™", fullwidth letters, zero-width characters, a Cyrillic a, accents
-    name = fold(normalize(re.sub("[\u2122\u00ae\u00a9\u2120]", "", name)).translate(LOOKALIKE))
+    name = normalize(re.sub("[\u2122\u00ae\u00a9\u2120]", "", name)).translate(LOOKALIKE)
     name = name.rpartition(" via ")[2]
+    native = name.lower()
+    name = fold(name)
     for variant in (name, re.sub(r"(?<=[a-z])(?=[A-Z])", " ", name), name.replace("I", "l")):  # PaypaI
         words = re.findall(r"[a-z0-9]+", variant.lower())
         for brand in BRANDS:
@@ -218,9 +269,11 @@ def claimed_brand(name):
                 if words[i:i + len(b)] == b and all(w in GENERIC for w in words[:i] + words[i + len(b):]):
                     return brand
     for brand in BRANDS:
-        if CJK.search(brand) and brand in name:  # "中國信託 客服"; not "玉山登山社"
-            rest = ZH_GENERIC.sub("", name.replace(brand, " "))
-            if not CJK.search(rest) and all(w in GENERIC for w in re.findall(r"[a-z0-9]+", rest.lower())):
+        if brand in native and (CJK.search(brand) or KANA.search(brand) or HANGUL.search(brand)):
+            rest = native.replace(brand, " ")
+            for generic in (ZH_GENERIC, JA_GENERIC, KO_GENERIC):
+                rest = generic.sub(" ", rest)
+            if all(w in GENERIC for w in re.findall(r"[^\W_]+", fold(rest))):  # "中國信託 客服", not "玉山登山社"
                 return brand
     return None
 
@@ -246,10 +299,10 @@ def canonical(address):
     return f"{local}@{domain}"
 
 
-def owned(domain, domains):
-    """The domain or a subdomain, or the same name under a country domain (paypal.de, amazon.co.uk)."""
+def owned(domain, domains, *, country=True):
+    """The domain or a subdomain, optionally the same name under a country domain (paypal.de, amazon.co.uk)."""
     return any(domain == d or domain.endswith("." + d)
-               or re.fullmatch(rf"(?:[\w-]+\.)*{re.escape(d.split('.')[0])}\.(?:com?\.)?[a-z]{{2}}", domain)
+               or country and re.fullmatch(rf"(?:[\w-]+\.)*{re.escape(d.split('.')[0])}\.(?:com?\.)?[a-z]{{2}}", domain)
                for d in domains)
 
 

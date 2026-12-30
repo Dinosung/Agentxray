@@ -59,7 +59,7 @@ On caution or danger, your assistant warns you and checks with you before acting
 
 - **It advises; it doesn't block.** Your assistant decides whether to follow the advice. It lowers the risk, but nothing makes it zero.
 - **It's not a spam filter.** It catches common phishing signs, not every scam. Gmail's own filter still does the heavy lifting.
-- **Languages:** hidden text is found in any language, but it is judged an instruction only when ATR rules or the checks below recognise it. Visible notes to the AI are checked in English, Chinese (Traditional and Simplified), Japanese and Korean. Phishing wording is checked in English, Chinese, Portuguese, Spanish, French, German and Dutch, not yet in Japanese or Korean.
+- **Languages:** hidden text is found in any language, but it is judged an instruction only when ATR rules or the checks below recognise it. Visible notes to the AI are checked in English, Chinese (Traditional and Simplified), Japanese and Korean. Phishing wording is checked in English, Chinese, Japanese, Korean, Portuguese, Spanish, French, German and Dutch.
 - **It needs the email's HTML** to see what's hidden. Muse can fetch it; the setup message asks for it.
 - **Tested with Muse.** Other agents that can run Python 3.10+ should work too, but haven't been tested yet.
 

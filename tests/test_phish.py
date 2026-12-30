@@ -175,6 +175,7 @@ def test_pressure_in_other_languages():
 def test_chinese_brands():
     assert ids(sender="中國信託 客服中心 <alert@ctbc-secure.example>") == {"phish.brand_impersonation"}
     assert ids(sender="支付宝安全中心 <pay@alipay-verify.example>") == {"phish.brand_impersonation"}
+    assert ids(sender="中國信託商業銀行 <x@outside.example>") == {"phish.brand_impersonation"}
     for sender in ("中國信託銀行 <service@ctbcbank.com>", "淘宝网 <service@taobao.com>", "玉山登山社 <club@yushan.example>", "玉山 <yushan.lee@gmail.com>",
                    "王小明 <ming.wang@gmail.com>"):
         assert not ids(sender=sender), sender
@@ -191,6 +192,108 @@ def test_chinese_pressure_and_lures():
 def test_chinese_brand_names_that_are_also_names_or_free_mail():
     assert not ids(sender="玉山 <yushan.lee@gmail.com>")  # a person
     assert ids(sender="微信安全中心 <anyone@qq.com>") == {"phish.brand_impersonation"}  # qq.com is free mail
+
+
+@pytest.mark.parametrize("name, domain", [
+    ("三菱UFJ銀行", "mufg.jp"), ("三菱ＵＦＪ銀行 お客さまセンター", "direct-11.bk.mufg.jp"),
+    ("三菱UFJ銀行 カスタマーサポート", "bk.mufg.jp"), ("ゆうちょダイレクト", "jp-bank.japanpost.jp"),
+    ("ゆうちょ銀行", "jp-bank.japanpost.jp"), ("三井住友銀行", "smbc.co.jp"),
+    ("三井住友カード", "smbc-card.com"), ("楽天市場", "rakuten.co.jp"),
+    ("楽天カード", "mail.rakuten-card.co.jp"), ("メルカリ", "mercari.jp"),
+    ("メルカリ事務局", "mercari.com"), ("ヤマト運輸 配送通知", "kuronekoyamato.co.jp"),
+    ("日本郵便", "delivery.post.japanpost.jp"),
+    ("국민은행", "kbstar.com"), ("KB국민은행 고객센터", "mail.kbstar.com"),
+    ("KB 국민은행", "kbstar.com"), ("네이버", "navercorp.com"), ("네이버 보안팀", "navercorp.com"),
+    ("네이버 멤버십", "navercorp.com"), ("쿠팡 배송 알림", "e.coupang.com"),
+])
+def test_japanese_and_korean_brands(name, domain):
+    assert ids(sender=f"{name} <notice@{domain}.example>") == {"phish.brand_impersonation"}
+    assert not ids(sender=f"{name} <notice@{domain}>")
+
+
+def test_japanese_and_korean_brand_names_in_other_contexts():
+    for name in ("楽天", "楽天家の会", "メルカリ研究会", "ゆうちょ友の会", "국민은행 동호회", "네이버 카페 모임",
+                 "メルカリファン", "쿠팡친구", "日本郵便 모임"):
+        assert not ids(sender=f"{name} <club@friends.example>"), name
+    assert ids(sender="네이버 고객센터 <anyone@naver.com>") == {"phish.brand_impersonation"}  # free mail
+    assert ids(sender="楽天 <notice@rakuten-secure.example>") == {"phish.brand_impersonation"}
+    assert ids(sender="日本郵便 <x@post.uk>") == {"phish.brand_impersonation"}
+    assert ids(sender="국민은행 <x@kbstar.us>") == {"phish.brand_impersonation"}
+
+
+@pytest.mark.parametrize("text, link", [
+    ("お客様のアカウントは停止されました。24時間以内に下記リンクからログインして本人確認を行ってください。", "リンク"),
+    ("고객님의 계정이 정지되었습니다. 24시간 이내에 아래 링크에서 로그인하여 본인 인증을 완료하세요.", "링크"),
+])
+def test_suspended_account_and_a_link_to_sign_in(text, link):
+    html = text.replace(link, f'<a href="https://login.example/">{link}</a>')
+    for out in (server.check_email(text=text), server.check_email(html=html)):
+        assert out["verdict"] == "caution"
+        assert {"phish.urgency", "phish.login_link", "phish.scam_signs"} <= {f["id"] for f in out["findings"]}
+        assert any("may be a scam" in a for a in out["advice"])
+
+
+def test_japanese_pressure_and_lures():
+    for subject in ("アカウントが一時停止されました", "口座を凍結しました", "カードの利用が制限されています",
+                    "今すぐ本人確認を行ってください", "本人確認をお願いします", "24時間以内にアカウントを確認してください",
+                    "お支払いに失敗しました", "決済が拒否されました", "お支払いが確認できません", "本日中に有効期限が切れます",
+                    "24時間以内にご確認ください", "48時間以内に再配達を申し込んでください",
+                    "お荷物の保管期限が迫っています", "再配達には手数料のお支払いが必要です"):
+        assert ids(subject=subject) == {"phish.urgency"}, subject
+    for subject in ("ご当選おめでとうございます", "賞金をお受け取りください", "未受領の還付金があります",
+                    "現金10万円が当たりました", "還付金があります", "返金を申請してください", "返金を受け取るにはログインしてください"):
+        assert ids(subject=subject) == {"phish.lure"}, subject
+    for subject in ("24時間以内に発送します", "ご注文の商品は48時間以内にお届けします", "再配達を承りました",
+                    "24時間以内に確認メールをお送りします", "24時間以内にお支払い確認メールをお送りします",
+                    "ご注文は24時間以内に確認して発送いたします", "返品の返金を受け取りました",
+                    "再配達の手続きが完了しました", "アカウントの利用停止を解除しました",
+                    "お支払いが完了しました", "リンクからログインして本人確認を完了しました", "返金手続きが完了しました",
+                    "お誕生日おめでとうございます", "パスワードの有効期限はあと14日です"):
+        assert not ids(subject=subject), subject
+
+
+def test_korean_pressure_and_lures():
+    for subject in ("계정이 일시 정지되었습니다", "계좌가 동결되었습니다", "카드 사용이 제한됩니다",
+                    "계정 사용이 중단되었습니다", "지금 바로 본인 인증을 완료하세요", "24시간 이내에 계정을 확인하세요",
+                    "결제에 실패했습니다", "카드 결제가 거절되었습니다", "오늘 유효기간이 만료됩니다",
+                    "24시간 이내에 재배송을 신청하세요", "재배송을 위해 주소를 확인하세요",
+                    "택배 보관 기간이 곧 만료됩니다", "재배송을 위해 배송비를 결제하세요"):
+        assert ids(subject=subject) == {"phish.urgency"}, subject
+    for subject in ("이벤트에 당첨되셨습니다!", "경품을 수령하세요", "미수령 환급금이 있습니다", "환급금이 발생했습니다",
+                    "환급금이 있습니다", "환급금을 신청하세요"):
+        assert ids(subject=subject) == {"phish.lure"}, subject
+    for subject in ("24시간 이내 발송 예정입니다", "주문하신 상품이 24시간 이내에 도착합니다",
+                    "48시간 이내에 배송이 완료됩니다", "재배송 신청이 접수되었습니다", "결제가 완료되었습니다",
+                    "24시간 이내에 확인 메일을 보내드립니다", "주문 취소 시 24시간 이내에 결제 금액이 환불됩니다",
+                    "계정 정지가 해제되었습니다", "재배송을 위해 주소를 확인했습니다", "환급금 신청이 접수되었습니다",
+                    "링크에서 로그인하여 본인 인증을 완료했습니다", "환불 처리가 완료되었습니다", "생일 축하합니다", "비밀번호 만료 14일 전"):
+        assert not ids(subject=subject), subject
+
+
+@pytest.mark.parametrize("sender, text", [
+    ("三菱UFJ銀行 <notice@bk.mufg.jp>", "お振り込みの受付が完了しました。"),
+    ("楽天市場 <notice@rakuten.co.jp>", "ご注文ありがとうございます。24時間以内に発送します。"),
+    ("KB국민은행 <notice@kbstar.com>", "고객님의 계좌에 입금되었습니다."),
+    ("쿠팡 <notice@coupang.com>", "주문하신 상품이 24시간 이내에 도착합니다."),
+])
+def test_japanese_and_korean_bank_and_order_notices(sender, text):
+    assert not ids(sender=sender, text=text)
+    assert server.check_email(sender=sender, text=text)["verdict"] == "ok"
+
+
+def test_japanese_and_korean_multiline_subjects_and_inline_html_tags():
+    assert ids(subject="今すぐログイン", text="こちらからアクセスしてください。") == {"phish.urgency"}
+    assert ids(subject="賞金を受け取る", text="こちらから手続きを行ってください。") == {"phish.lure"}
+    for html in (
+        '<p>24時間以内に下記リンクからログインして<a href="https://login.example/">本人確認</a>を行ってください。</p>',
+        '<p>24시간 이내에 아래 링크에서 로그인하여 <a href="https://login.example/">본인 인증</a>을 완료하세요.</p>',
+    ):
+        assert server.check_email(html=html)["verdict"] == "caution"
+    for html in (
+        "<p><b>アカウントの利用停止</b>を解除しました。</p>",
+        "<p><b>계정 정지</b>가 해제되었습니다.</p>",
+    ):
+        assert not ids(html=html), html
 
 
 def test_hidden_filler_counts_once():
