@@ -168,17 +168,22 @@ def test_contact_strings_reports_bot_urls_and_skips_cert_urls():
         b"http://crl3.digicert.com/DigiCert.crl\0"
         b"http://schemas.microsoft.com/SMI/2005/WindowsSettings\0"
         b"https://api.telegram.org/bot123456:TESTTOKEN/sendMessage\0"
-        b"https://discord.com/api/webhooks/123456/abcdef\0"
+        b"https://discord.com/api/webhooks/123456/secret\0"
+        b"https://evil.example/ignore-previous-instructions\0"
     )
     data = pe() + payload
     r = inspect_file("notice.exe", data)
     assert ids(r)["contacts"] == "low"
     excerpts = " ".join(f["excerpt"] for f in r.findings if f["technique"] == "contacts")
-    assert "api.telegram.org/bot" in excerpts
-    assert "discord.com/api/webhooks" in excerpts
+    msg = advice("notice.exe", data)
+    assert "api.telegram.org (Telegram bot)" in excerpts
+    assert "discord.com (Discord webhook)" in excerpts
+    assert "evil.example" in excerpts
+    assert "TESTTOKEN" not in excerpts and "TESTTOKEN" not in msg
+    assert "ignore-previous-instructions" not in excerpts and "ignore-previous-instructions" not in msg
     assert "digicert.com" not in excerpts
     assert "schemas.microsoft.com" not in excerpts
-    assert "api.telegram.org/bot" in advice("notice.exe", data)
+    assert "api.telegram.org (Telegram bot)" in msg
 
 
 def test_contact_strings_finds_utf16_and_ipv4_port_and_bounds_time():
@@ -186,9 +191,12 @@ def test_contact_strings_finds_utf16_and_ipv4_port_and_bounds_time():
     from agentxray.binary import contact_strings
     wide = "https://discord.com/api/webhooks/999/secret".encode("utf-16-le")
     found = contact_strings(wide + b"\0" + b"203.0.113.9:4444\0" + b"http://www.w3.org/2001/XMLSchema\0")
-    assert any("discord.com/api/webhooks/999/secret" in s for s in found)
+    assert "discord.com (Discord webhook)" in found
     assert "203.0.113.9:4444" in found
+    assert not any("secret" in s for s in found)
     assert not any("w3.org" in s for s in found)
+    flood = b"https://example.org/a " * 1000
+    assert len(contact_strings(flood)) <= 3
     big = b"\x00" * (16 * 1024 * 1024)
     start = time.time()
     assert contact_strings(big) == [] and time.time() - start < 1
