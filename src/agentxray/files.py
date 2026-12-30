@@ -12,7 +12,6 @@ import struct
 import unicodedata
 import zipfile
 
-from agentxray.binary import LNK_HEADER, REMOTE_CONTROL, program_facts, shortcut
 from agentxray import binary
 from agentxray.scan import escape, finding, result
 
@@ -94,13 +93,16 @@ def look(name, head, source, part, findings, depth, project, budget, fetch=None)
     if program(head) and kind not in BINARY:
         risky = True
         add(findings, "disguised" if kind else "hidden_program", "high", part, label)
-    if fetch and (kind == "lnk" or head.startswith(LNK_HEADER)):
-        link = shortcut(fetch(LINK_SIZE))
+    if head.startswith(binary.LNK_HEADER) and kind != "lnk":
+        risky = True  # Windows runs a shortcut by its bytes, whatever it's named
+        add(findings, "disguised" if kind else "hidden_program", "high", part, label)
+    if fetch and (kind == "lnk" or head.startswith(binary.LNK_HEADER)):
+        link = binary.shortcut(fetch(LINK_SIZE))
         if link:
             risky = True
             inspect_shortcut(link, label, part, findings)
-    elif fetch and program(head) and head[:2] == b"MZ":
-        facts = program_facts(fetch(SCAN))
+    if fetch and program(head) and head[:2] == b"MZ":
+        facts = binary.program_facts(fetch(SCAN))
         if facts:
             inspect_program(facts, base, label, part, findings)
     if source is not None and (head.startswith(b"PK") or kind in ZIPS):
@@ -110,24 +112,22 @@ def look(name, head, source, part, findings, depth, project, budget, fetch=None)
 
 def inspect_shortcut(link, label, part, findings):
     """Say what a shortcut would run: the X-ray shows "a shortcut", this shows the command behind it."""
-    command = f"{link['target']} {link['arguments']}".strip()
+    command = " ".join(f"{link['target']} {link['arguments']}".split())
     why = binary.dangerous_command(link)
     if why:
-        add(findings, f"shortcut_{why}", "high", part, f"{label}: {' '.join(command.split())[:300]}")
+        add(findings, f"shortcut_{why}", "high", part, f"{label}: {command[:300]}")
     elif command:
-        add(findings, "shortcut_target", "low", part, f"{label}: {command[:300]}")
+        add(findings, "shortcut_target", "low", part, command[:300])
     if link["minimized"] and why:
         add(findings, "shortcut_hidden", "low", part, label)
-    if re.search(r"\.(?:pdf|docx?|xlsx?|jpe?g|png)\b|acrobat|winword|excel|imageres|shell32", link["icon"], re.I) \
-            and not re.search(r"\.(?:pdf|docx?|xlsx?|jpe?g|png)$", link["target"], re.I):
+    document = r"\.(?:pdf|docx?|xlsx?|pptx?|jpe?g|png)\b|acrobat|acrord|winword|excel|powerpnt"
+    if re.search(document, link["icon"], re.I) and not re.search(document, link["target"], re.I):
         add(findings, "shortcut_icon", "low", part, f"{label}: {link['icon'][:200]}")
 
 
 def inspect_program(facts, base, label, part, findings):
     """What a Windows program is and asks for, from its headers; each is a reason, not a verdict."""
-    named = " ".join(facts["version"].get(k, "") for k in ("OriginalFilename", "ProductName", "FileDescription",
-                                                           "InternalName", "CompanyName"))
-    tool = REMOTE_CONTROL.search(named)
+    tool = binary.REMOTE_CONTROL.search(" ".join(facts["version"].values()))
     if tool:
         add(findings, "remote_control", "high", part, f"{label}: {tool.group(0)}")
     original = facts["version"].get("OriginalFilename", "")
@@ -142,14 +142,7 @@ def inspect_program(facts, base, label, part, findings):
 
 
 def whole(source, n, budget):
-    if source is None or budget[0] <= 0:
-        return b""
-    try:
-        source.seek(0)
-        data = source.read(min(n, budget[0]))
-        source.seek(0)
-    except (OSError, ValueError):
-        return b""
+    data = peek(source, min(n, max(budget[0], 0)))
     budget[0] -= len(data)
     return data
 
@@ -165,12 +158,12 @@ def program(head):
     return head[:4] == b"\xca\xfe\xba\xbe" and len(head) >= 8 and 0 < struct.unpack_from(">I", head, 4)[0] < 20
 
 
-def peek(source):
-    if source is None:
+def peek(source, size=HEAD):
+    if source is None or size <= 0:
         return b""
     try:
         source.seek(0)
-        head = source.read(HEAD)
+        head = source.read(size)
         source.seek(0)
         return head
     except (OSError, ValueError):
@@ -212,6 +205,8 @@ def listing(source, part, findings, depth, budget):
 
 
 def read(z, info, size, budget):
+    if budget[0] <= 0 or size <= 0:
+        return b""
     try:
         with z.open(info) as f:
             data = f.read(min(size, budget[0]))

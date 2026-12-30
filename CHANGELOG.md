@@ -5,7 +5,8 @@
 - **Shortcuts and programs say why they're dangerous.** A file that runs code was already `danger`; now the advice says what it would do, read from its bytes without running it.
   - A Windows shortcut (`.lnk`, the favourite inside "tax notice" zips): the command it would run, and whether that command is encoded (`powershell -enc`), fetches from the internet (`mshta https://...`), hands work to Windows' command tools, or is padded to push the real part out of view. Also: a shortcut that opens minimized, or borrows a PDF or Word icon.
   - A Windows program: remote-control software under any name (AnyDesk, TeamViewer, ToDesk, 向日葵, RustDesk and others, from the program's own version details), a program whose own details give it another name, and what it asks Windows for (writing into other programs, downloading files, watching the keyboard), and packed code that hides from virus scanners.
-  - These reasons don't change a verdict on their own, except remote-control software, which is `danger` wherever it hides, and a shortcut that runs a dangerous command, which is `danger` even under a `.pdf` name.
+  - These reasons don't change a verdict on their own, except remote-control software, which is `danger` wherever it hides. A shortcut is `danger` by its bytes, even named `.pdf` or with no extension.
+  - Reading is bounded: at most 64 KB of a shortcut, 16 MB of a program and 4,096 import entries, inside the same 64 MB in-memory budget per file.
   - Of 459 real programs and archives on a Linux machine, none gained a `danger`; 23 gained a low "renamed" note.
 
 ## 0.8.0

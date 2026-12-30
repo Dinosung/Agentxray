@@ -1,24 +1,28 @@
 """Shortcuts and programs, read like a scan: what a Windows shortcut (.lnk) would run, and what a Windows program
 (PE) is and asks for, from their bytes, without running anything. Standard library only.
 
-Formats: [MS-SHLLINK] for shortcuts, the PE/COFF specification for programs.
+Formats: [MS-SHLLINK] for shortcuts, the PE/COFF specification and VS_VERSIONINFO for programs.
 """
 
+import ntpath
 import re
 import struct
 
 LNK_HEADER = b"\x4c\0\0\0\x01\x14\x02\0\0\0\0\0\xc0\0\0\0\0\0\0\x46"  # header size and the shell link class ID
 SW_SHOWMINNOACTIVE = 7  # a shortcut that opens its window minimized, out of sight
-# What makes a shortcut dangerous: it hands a command to an interpreter, fetches from the internet, or hides code
-SHELL = re.compile(r"\b(?:powershell|pwsh|mshta|wscript|cscript|rundll32|regsvr32|certutil|bitsadmin|msiexec|curl|wget"
-                   r"|conhost|forfiles|schtasks|msbuild|installutil|cmstp|hh)(?:\.exe)?\b|\bcmd(?:\.exe)?\b[^\n]{0,20}/[ckr]\b",
-                   re.I)
-REMOTE = re.compile(r"\b(?:https?|ftp)://[^\s\"'<>|]+|\\\\[\w.-]+@?\w*\\[^\s\"'|]+", re.I)
-ENCODED = re.compile(r"\s-(?:e|en|enc|enco|encod|encode|encoded|encodedcommand|ec)\s+[A-Za-z0-9+/=]{16,}", re.I)
+# Programs that run what they're handed: a shortcut to one of these runs its arguments, not a document
+SHELL = re.compile(r"^(?:powershell|pwsh|powers~\d|mshta|wscript|cscript|rundll32|regsvr32|certutil|bitsadmin|msiexec"
+                   r"|curl|wget|conhost|forfiles|schtasks|msbuild|installutil|cmstp|hh|cmd|wmic|bash|wsl|finger"
+                   r"|scriptrunner|msdt|pcalua)(?:\.exe)?$|\.(?:bat|cmd|vbs|vbe|js|jse|wsf|hta|ps1|scr)$", re.I)
+ENCODED = re.compile(r"(?:^|\s)[-/\u2013\u2014](?:e|en|enc|enco|encod|encode|encoded|encodedcommand|ec)[\s:]+"
+                     r"[A-Za-z0-9+/=]{16,}", re.I)
+REMOTE = re.compile(r"\b(?:https?|ftp|file)://[^\s\"'<>|]+|\\\\[\w.-]+(?:@\w+)?\\[^\s\"'|]*|\bvbscript:|\bjavascript:",
+                    re.I)
 # Remote-control programs scammers rename ("稅務通告.exe") to take over a computer while "helping"
-REMOTE_CONTROL = re.compile(r"anydesk|teamviewer|screenconnect|connectwise control|rustdesk|ultraviewer|todesk"
-                            r"|sunlogin|向日葵|splashtop|supremo|aeroadmin|ammyy|remote ?utilities|netsupport|atera"
-                            r"|logmein|getscreen|dwservice|radmin|quick ?assist", re.I)
+REMOTE_CONTROL = re.compile(r"\b(?:anydesk|teamviewer|screenconnect|connectwise control|rustdesk|ultraviewer|todesk"
+                            r"|sunlogin|splashtop|supremo remote|aeroadmin|ammyy|remote utilities|netsupport manager"
+                            r"|atera agent|logmein|getscreen\.me|dwservice|radmin viewer|radmin server|quick assist)\b"
+                            r"|向日葵", re.I)
 PACKERS = {"upx0", "upx1", "upx2", ".aspack", ".adata", ".themida", ".winlice", ".vmp0", ".vmp1", ".mpress1",
            ".mpress2", ".enigma1", ".enigma2", ".petite", ".nsp0", ".nsp1", "pec2", ".perplex", ".yp", ".boom"}
 INJECT = {"virtualallocex", "writeprocessmemory", "createremotethread", "ntunmapviewofsection", "zwunmapviewofsection",
@@ -27,35 +31,26 @@ DOWNLOAD = {"urldownloadtofilea", "urldownloadtofilew", "internetopenurla", "int
             "internetreadfile", "httpsendrequesta", "httpsendrequestw"}
 KEYS = {"setwindowshookexa", "setwindowshookexw", "getasynckeystate", "getkeystate", "registerrawinputdevices"}
 VERSION_KEYS = ("OriginalFilename", "InternalName", "ProductName", "FileDescription", "CompanyName")
-OVERLAY = 1024 * 1024  # bytes after a program's last section: an installer's payload, or a hidden one
-MAX_IMPORTS = 4096
+STEPS = 4096  # import entries walked per program, however the table is laid out
 
 
 def shortcut(data):
-    """What a .lnk would run: {"target", "arguments", "icon", "minimized"}, or None if it isn't a shortcut."""
-    if not data.startswith(LNK_HEADER):
+    """What a .lnk would run: {"target", "targets", "arguments", "icon", "minimized"}, or None if it isn't one.
+    A shortcut cut short keeps what was read before the cut."""
+    if not data.startswith(LNK_HEADER) or len(data) < 0x4C:
         return None
+    flags, show = struct.unpack_from("<I", data, 0x14)[0], struct.unpack_from("<I", data, 0x3C)[0]
+    targets, strings, at = [], {}, 0x4C
     try:
-        flags = struct.unpack_from("<I", data, 0x14)[0]
-        show = struct.unpack_from("<I", data, 0x3C)[0]
-        at = 0x4C
-        if flags & 0x1:  # a target ID list: shell items, whose names are read below only as a fallback
-            idlist = data[at + 2:at + 2 + struct.unpack_from("<H", data, at)[0]]
-            at += 2 + len(idlist)
-        else:
-            idlist = b""
-        target = ""
-        if flags & 0x2:  # link info: the target's local path
-            size, header = struct.unpack_from("<II", data, at)
-            info = data[at:at + size]
-            base = struct.unpack_from("<I", info, 0x10)[0]
-            if header >= 0x24 and struct.unpack_from("<I", info, 0x1C)[0]:
-                target = utf16z(info, struct.unpack_from("<I", info, 0x1C)[0])
-            elif base:
-                target = info[base:info.find(b"\0", base)].decode("latin-1")
+        if flags & 0x1:  # a target ID list, which Windows resolves first: the names of the shell items in it
+            size = struct.unpack_from("<H", data, at)[0]
+            targets += idlist_names(data[at + 2:at + 2 + size])
+            at += 2 + size
+        if flags & 0x2:
+            size = struct.unpack_from("<I", data, at)[0]
+            targets.append(link_info(data[at:at + size]))
             at += size
         unicode = flags & 0x80
-        strings = {}
         for bit, key in ((0x4, "name"), (0x8, "relative"), (0x10, "workdir"), (0x20, "arguments"), (0x40, "icon")):
             if flags & bit:
                 count = struct.unpack_from("<H", data, at)[0]
@@ -65,75 +60,97 @@ def shortcut(data):
                 at += 2 + size
         env = data.find(b"\x14\x03\0\0\x01\0\0\xa0", at)  # environment-variable block: a target like %COMSPEC%
         if env != -1:
-            target = target or utf16z(data, env + 8 + 260) or data[env + 8:data.find(b"\0", env + 8)].decode("latin-1")
-        target = target or strings.get("relative", "") or idlist_names(idlist)
+            targets.append(utf16z(data, env + 8 + 260, 520) or cstr(data, env + 8, 260))
     except (struct.error, IndexError, ValueError):
-        return None
-    return {"target": target.strip(), "arguments": strings.get("arguments", "").strip(), "icon": strings.get("icon", ""),
+        pass  # cut short or malformed: what was read so far still counts
+    targets = [t.strip() for t in targets + [strings.get("relative", "")] if t and t.strip()]
+    return {"target": targets[0] if targets else "", "targets": targets,
+            "arguments": strings.get("arguments", "").strip(), "icon": strings.get("icon", ""),
             "minimized": show == SW_SHOWMINNOACTIVE}
 
 
-def utf16z(data, at):
+def link_info(info):
+    """The target path in a LinkInfo structure: a local base path or a network share, plus the common suffix."""
+    header, flags = struct.unpack_from("<II", info, 4)
+    local, net, suffix = struct.unpack_from("<III", info, 0x10)[0], struct.unpack_from("<I", info, 0x14)[0], \
+        struct.unpack_from("<I", info, 0x18)[0]
+    wide = header >= 0x24
+    if wide:
+        local_w, suffix_w = struct.unpack_from("<II", info, 0x1C)
+    base = ""
+    if flags & 0x1:
+        base = utf16z(info, local_w) if wide and local_w else cstr(info, local)
+    elif flags & 0x2 and net:  # CommonNetworkRelativeLink: the share's name
+        base = cstr(info, net + struct.unpack_from("<I", info, net + 8)[0])
+    tail = utf16z(info, suffix_w) if wide and suffix_w else cstr(info, suffix) if suffix else ""
+    return ntpath.join(base, tail) if base and tail else base or tail
+
+
+def utf16z(data, at, limit=2048):
     end = at
-    while end + 1 < len(data) and data[end:end + 2] != b"\0\0":
+    while end + 1 < min(len(data), at + limit) and data[end:end + 2] != b"\0\0":
         end += 2
     return data[at:end].decode("utf-16-le", "replace")
 
 
+def cstr(data, at, limit=2048):
+    end = data.find(b"\0", at, at + limit)
+    return data[at:end if end != -1 else min(len(data), at + limit)].decode("latin-1")
+
+
 def idlist_names(idlist):
-    """The file names in a target ID list, as a last resort: shell items carry them in ASCII or UTF-16."""
-    names = re.findall(rb"[\x20-\x7e]{4,}\.(?:exe|com|bat|cmd|ps1|vbs|js|hta|dll)", idlist, re.I)
-    return names[-1].decode("latin-1") if names else ""
+    """File names in a target ID list: shell items carry a long name in UTF-16 after a short one in ASCII."""
+    wide = [m.decode("utf-16-le") for m in
+            re.findall(rb"(?:[\x20-\x7e]\0){1,200}\.\0(?:exe|com|bat|cmd|ps1|vbs|js|hta|dll|scr)\0", idlist, re.I)]
+    return wide[-1:] or [m.decode("latin-1") for m in
+                          re.findall(rb"[\x20-\x7e]{1,200}\.(?:exe|com|bat|cmd|ps1|vbs|js|hta|dll|scr)", idlist, re.I)][-1:]
 
 
 def dangerous_command(link):
     """The reason a shortcut's command is dangerous, or None."""
-    command = f"{link['target']} {link['arguments']}"
-    if ENCODED.search(command):
+    arguments = link["arguments"].replace("^", "")
+    first = arguments.split(None, 1)[0].strip("\"'") if arguments else ""
+    if ENCODED.search(arguments):
         return "encoded"
-    if REMOTE.search(link["arguments"]):
+    if REMOTE.search(arguments) or any(REMOTE.search(t) for t in link.get("targets", [link["target"]])):
         return "remote"
-    if SHELL.search(command):
-        return "shell"
-    if len(link["arguments"]) > 1000 or re.search(r"\s{40,}", link["arguments"]):
+    for t in link.get("targets", [link["target"]]) + [first]:
+        name = ntpath.basename(t.replace("^", "").strip("\"'"))
+        if SHELL.search(name) or re.fullmatch(r"%comspec%", name, re.I):
+            return "shell"
+    if len(arguments) > 1000 or re.search(r"\s{40,}", arguments):
         return "padded"  # padding pushes the real command out of the Properties box
     return None
 
 
 def program_facts(data):
-    """What a Windows program is and asks for, or None if it isn't one. Reads headers, sections, imports, the
-    version strings and whether it carries a signature; verifies nothing, runs nothing."""
+    """What a Windows program is and asks for, or None if it isn't one: sections, imports and version strings.
+    Verifies nothing, runs nothing."""
     try:
         at = struct.unpack_from("<I", data, 0x3C)[0]
-        if data[at:at + 4] != b"PE\0\0":
+        if data[:2] != b"MZ" or data[at:at + 4] != b"PE\0\0":
             return None
         count, = struct.unpack_from("<H", data, at + 6)
-        optional_size, characteristics = struct.unpack_from("<HH", data, at + 20)
+        optional_size, = struct.unpack_from("<H", data, at + 20)
         opt = at + 24
-        magic = struct.unpack_from("<H", data, opt)[0]
-        wide = magic == 0x20B
+        wide = struct.unpack_from("<H", data, opt)[0] == 0x20B
         dirs = opt + (112 if wide else 96)
         ndirs = struct.unpack_from("<I", data, dirs - 4)[0]
         directory = [struct.unpack_from("<II", data, dirs + 8 * i) for i in range(min(ndirs, 16))]
         sections = []
-        table = opt + optional_size
         for i in range(min(count, 96)):
-            s = table + 40 * i
-            name = data[s:s + 8].rstrip(b"\0").decode("latin-1").lower()
+            s = opt + optional_size + 40 * i
             vsize, rva, raw_size, raw_at = struct.unpack_from("<IIII", data, s + 8)
-            sections.append((name, rva, max(vsize, raw_size), raw_at, raw_size))
+            sections.append((data[s:s + 8].rstrip(b"\0").decode("latin-1").lower(), rva, max(vsize, raw_size),
+                             raw_at, raw_size))
     except (struct.error, IndexError):
         return None
-    cert_at, cert_size = directory[4] if len(directory) > 4 else (0, 0)
-    end = max((raw_at + raw_size for _, _, _, raw_at, raw_size in sections), default=len(data))
-    overlay = max(0, len(data) - end - (cert_size if cert_at >= end else 0))
-    return {"dll": bool(characteristics & 0x2000), "signed": cert_size > 0 and cert_at + cert_size <= len(data),
-            "packers": sorted({n for n, *_ in sections} & PACKERS), "overlay": overlay,
+    return {"packers": sorted({n for n, *_ in sections} & PACKERS),
             "imports": imports(data, directory, sections, wide), "version": version_strings(data)}
 
 
 def imports(data, directory, sections, wide):
-    """Names of the functions a program imports, lowercased."""
+    """Names of the functions a program imports, lowercased, walking at most STEPS entries."""
     if len(directory) < 2 or not directory[1][0]:
         return set()
 
@@ -143,37 +160,47 @@ def imports(data, directory, sections, wide):
                 return raw_at + rva - start
         return None
 
-    found, at = set(), offset(directory[1][0])
+    found, at, steps = set(), offset(directory[1][0]), STEPS
+    step, high = (8, 1 << 63) if wide else (4, 1 << 31)
     try:
-        for _ in range(256):  # import descriptors, one per DLL, ending with an all-zero one
-            if at is None or at + 20 > len(data):
-                break
+        while steps > 0 and at is not None and at + 20 <= len(data):  # one descriptor per DLL, then all zeros
             lookup, _, _, name_rva, thunks = struct.unpack_from("<IIIII", data, at)
             if not (lookup or name_rva or thunks):
                 break
             t = offset(lookup or thunks)
-            step, high = (8, 1 << 63) if wide else (4, 1 << 31)
-            while t is not None and t + step <= len(data) and len(found) < MAX_IMPORTS:
+            while steps > 0 and t is not None and t + step <= len(data):
+                steps -= 1
                 entry = struct.unpack_from("<Q" if wide else "<I", data, t)[0]
                 if not entry:
                     break
-                if not entry & high:  # by name, not by ordinal
-                    n = offset(entry & 0x7FFFFFFF)
-                    if n is not None:
-                        found.add(data[n + 2:data.find(b"\0", n + 2, n + 260)].decode("latin-1").lower())
+                n = None if entry & high else offset(entry & 0x7FFFFFFF)  # by name, not by ordinal
+                end = data.find(b"\0", n + 2, n + 260) if n is not None else -1
+                if end != -1:
+                    found.add(data[n + 2:end].decode("latin-1").lower())
                 t += step
             at += 20
+            steps -= 1
     except (struct.error, IndexError):
         pass
     return found
 
 
 def version_strings(data):
-    """The version resource's strings ("OriginalFilename": "AnyDesk.exe"): UTF-16 key, padding, UTF-16 value."""
+    """The version resource's strings ("OriginalFilename": "AnyDesk.exe"), read from each String structure's
+    lengths inside VS_VERSION_INFO: wLength, wValueLength (in characters), wType, key, padding, value."""
+    start = data.find("VS_VERSION_INFO".encode("utf-16-le"))
+    if start == -1:
+        return {}
+    start -= 6
+    end = start + (struct.unpack_from("<H", data, start)[0] if start >= 0 else 0)
     out = {}
     for key in VERSION_KEYS:
-        m = re.search(re.escape(key.encode("utf-16-le")) + rb"\0\0(?:\0\0)?((?:[^\0].|\0[^\0]){1,200}?)\0\0", data, re.S)
-        if m:
-            raw = m.group(1)
-            out[key] = raw[: len(raw) // 2 * 2].decode("utf-16-le", "replace").strip()
-    return out
+        m = data.find(key.encode("utf-16-le") + b"\0\0", start, end)
+        if m < 6:
+            continue
+        header = m - 6
+        chars = struct.unpack_from("<H", data, header + 2)[0]
+        value = m + len(key) * 2 + 2
+        value += -(value - header) % 4
+        out[key] = data[value:value + chars * 2].decode("utf-16-le", "replace").split("\0")[0].strip()
+    return {k: v for k, v in out.items() if v}

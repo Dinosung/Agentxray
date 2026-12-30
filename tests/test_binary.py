@@ -7,7 +7,7 @@ import zipfile
 import pytest
 
 from agentxray import inspect_file
-from agentxray.binary import program_facts, shortcut
+from agentxray.binary import LNK_HEADER, program_facts, shortcut
 from agentxray.server import advise
 from binaries import lnk, pe
 
@@ -104,3 +104,59 @@ def test_broken_programs_dont_crash():
     for n in range(0, len(data), 97):
         inspect_file("a.exe", data[:n])
     assert program_facts(b"MZ" + b"\xff" * 200) is None
+
+
+# Found in review
+
+@pytest.mark.parametrize("company", ["Autodesk, Inc.", "Datera, Inc.", "GetScreenshot", "Quick Assistant for Excel",
+                                     "Collateral Manager"])
+def test_ordinary_software_isnt_remote_control(company):
+    assert "remote_control" not in ids(inspect_file("acad.exe", pe(version={"CompanyName": company})))
+
+
+@pytest.mark.parametrize("data", [
+    lnk(target="%COMSPEC%", arguments="/c calc"),
+    lnk(target=r"C:\Users\me\Documents\Report.docx"),
+    lnk(target=r"C:\Windows\System32\cmd.exe", arguments="/c calc" + " " * 40_000, icon="x.pdf"),  # cut short
+    LNK_HEADER + b"\0" * 100,  # malformed
+])
+def test_a_shortcut_under_another_name_is_danger(data):
+    for name in ("invoice.pdf", "invoice"):
+        assert inspect_file(name, data).verdict == "quarantine"
+
+
+def test_a_shortcut_cut_short_keeps_its_command():
+    data = lnk(target=r"C:\Windows\System32\cmd.exe", arguments="/c calc" + " " * 40_000, icon="x.pdf")
+    assert shortcut(data[:65536])["target"].endswith("cmd.exe")
+
+
+@pytest.mark.parametrize("target", [r"C:\Users\hh\Documents\Report.docx", r"C:\Program Files\curl\bin\notes.txt"])
+def test_a_folder_named_like_a_tool_isnt_a_command(target):
+    assert not any(t.startswith("shortcut_s") for t in ids(inspect_file("Report.lnk", lnk(target=target))))
+
+
+def test_a_system_icon_library_isnt_a_document_icon():
+    data = lnk(target=r"C:\Windows\System32\cmd.exe", arguments="/c x", icon=r"%SystemRoot%\System32\SHELL32.dll")
+    assert "shortcut_icon" not in ids(inspect_file("a.lnk", data))
+
+
+def test_a_network_target_is_remote():
+    assert "shortcut_remote" in ids(inspect_file("a.lnk", lnk(target=r"\\evil.example@80\dav\run.exe")))
+
+
+def test_an_empty_version_value_isnt_read_as_the_next_key():
+    facts = program_facts(pe(version={"OriginalFilename": "", "ProductName": "Tool"}))
+    assert facts["version"] == {"ProductName": "Tool"}
+
+
+def test_a_long_import_table_is_walked_within_a_bound():
+    import time
+    data = pe(imports=[("kernel32.dll", f"F{i}") for i in range(20_000)])
+    start = time.time()
+    assert len(program_facts(data)["imports"]) <= 4096 and time.time() - start < 1
+
+
+def test_reading_stops_when_the_budget_is_spent():
+    from agentxray.files import read
+    with zipfile.ZipFile(io.BytesIO(zipped({"x.lnk": b"\0" * 100_000}))) as z:
+        assert read(z, z.infolist()[0], 65536, [-1]) == b""

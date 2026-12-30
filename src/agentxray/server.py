@@ -487,9 +487,9 @@ FILE = {
     "shortcut_remote": "A shortcut fetches and runs something from the internet when opened ({name}).",
     "shortcut_shell": "A shortcut hands a command to Windows' command tools when opened ({name}).",
     "shortcut_padded": "A shortcut's command is padded so the real part is out of view ({name}).",
-    "shortcut_target": "A shortcut opens {name}.",
+    "shortcut_target": "It is a shortcut that opens {name}.",
     "shortcut_hidden": "It opens its window minimized, so the user doesn't see what runs.",
-    "shortcut_icon": "It borrows a document's icon ({name}) to look like something other than a shortcut.",
+    "shortcut_icon": "It borrows a document's icon ({name}) so it doesn't look like a shortcut.",
     "remote_control": "This is remote-control software ({name}): it lets someone else take over the computer. "
                       "Scammers send it, often renamed as a notice or invoice, to 'help' and then empty bank accounts.",
     "renamed": "The program's own details give it a different name ({name}).",

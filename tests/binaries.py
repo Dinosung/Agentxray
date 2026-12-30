@@ -3,7 +3,7 @@ runs: the programs' code is a few zero bytes, and the shortcuts point at command
 
 import struct
 
-LNK_HEADER = b"\x4c\0\0\0\x01\x14\x02\0\0\0\0\0\xc0\0\0\0\0\0\0\x46"
+from agentxray.binary import LNK_HEADER
 
 
 def lnk(target="", arguments="", icon="", minimized=False, relative=""):
@@ -14,17 +14,14 @@ def lnk(target="", arguments="", icon="", minimized=False, relative=""):
         flags |= 0x2
         path = target.encode("latin-1") + b"\0"
         header = 0x1C
-        info = struct.pack("<IIIIIII", header + len(path), header, 1, 0, header + len(path), 0, 0)[:0]
         # LinkInfo: size, header size, flags, volume id offset, local base path offset, net offset, suffix offset
         size = header + len(path) + 1
         info = struct.pack("<IIIIIII", size, header, 1, 0, header, 0, header + len(path)) + path + b"\0"
         body += info
-    for bit, text in ((0x8, relative), (0x20, arguments), (0x40, icon)):
-        if text:
-            flags |= bit
     strings = b""
     for bit, text in ((0x8, relative), (0x20, arguments), (0x40, icon)):
         if text:
+            flags |= bit
             strings += struct.pack("<H", len(text)) + text.encode("utf-16-le")
     head = bytearray(LNK_HEADER + b"\0" * (0x4C - len(LNK_HEADER)))
     struct.pack_into("<I", head, 0x14, flags)
@@ -33,14 +30,16 @@ def lnk(target="", arguments="", icon="", minimized=False, relative=""):
 
 
 def version_block(strings):
-    """Version strings the way a version resource stores them: UTF-16 key, terminator, padding, UTF-16 value."""
-    out = b""
-    for key, value in strings.items():
-        k = key.encode("utf-16-le") + b"\0\0"
-        if len(k) % 4:
-            k += b"\0\0"
-        out += b"\0" * 6 + k + value.encode("utf-16-le") + b"\0\0" + b"\0\0"
-    return out
+    """A VS_VERSION_INFO resource holding String structures: wLength, wValueLength (characters), wType, the
+    UTF-16 key, padding to 4 bytes, then the UTF-16 value."""
+    def entry(key, value=b"", chars=0):
+        out = struct.pack("<HHH", 0, chars, 1) + key.encode("utf-16-le") + b"\0\0"
+        out += b"\0" * (-len(out) % 4) + value
+        out += b"\0" * (-len(out) % 4)
+        return struct.pack("<H", len(out)) + out[2:]
+    body = b"".join(entry(k, v.encode("utf-16-le") + b"\0\0", len(v) + 1) for k, v in strings.items())
+    whole = entry("VS_VERSION_INFO") + body
+    return struct.pack("<H", len(whole)) + whole[2:]
 
 
 def pe(imports=(), section_names=(".text", ".rdata"), version=None, signed=False, overlay=0, wide=True, dll=False):
@@ -80,7 +79,7 @@ def pe(imports=(), section_names=(".text", ".rdata"), version=None, signed=False
         descriptors += struct.pack("<IIIII", first, 0, 0, name_at + len(dll_names), first)
         dll_names += dll_name.encode() + b"\0"
     descriptors += b"\0" * 20
-    rdata = descriptors + lookups + hints + dll_names + version_block(version or {})
+    rdata = descriptors + lookups + hints + dll_names + (b"\0\0" + version_block(version) if version else b"")
     sections = []
     for n, name in enumerate(names):
         content = rdata if n == rdata_index else b"\0" * 16
