@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
-[![Version 0.8.0](https://img.shields.io/badge/version-0.8.0-green.svg)](https://github.com/Dinosung/Agentxray/releases)
+[![Version 0.9.0](https://img.shields.io/badge/version-0.9.0-green.svg)](https://github.com/Dinosung/Agentxray/releases)
 [![Open source](https://img.shields.io/badge/open%20source-yes-brightgreen.svg)](https://github.com/Dinosung/Agentxray)
 [![No server needed](https://img.shields.io/badge/runs-locally-lightgrey.svg)](#隱私)
 
@@ -61,7 +61,7 @@ python3 -m venv ~/workspace/.agentxray && ~/workspace/.agentxray/bin/pip install
 
 結果是 caution 或 danger 時，AI 助理會提醒你，並先問過你再處理這封郵件。如果是釣魚跡象或隱藏指令，AI 助理會被告知不要因為這封郵件點連結、回覆、付款或提供任何資料。
 
-檔案也用同樣的三種結果。壓縮檔裡有程式，或程式取名成 PDF、照片，是 danger：一打開就會執行。設了密碼的壓縮檔，或檔名叫你「請用電腦查閱」的壓縮檔，是 caution。
+檔案也用同樣的三種結果。壓縮檔裡有程式，或程式取名成 PDF、照片，是 danger：一打開就會執行。設了密碼的壓縮檔，或檔名叫你「請用電腦查閱」的壓縮檔，是 caution。如果是捷徑或程式，助理還能說出原因：捷徑打開後會執行什麼指令，或「稅務通知」其實是 AnyDesk 這類遠端控制軟體。
 
 ## 隱私
 
