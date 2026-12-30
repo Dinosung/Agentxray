@@ -17,9 +17,9 @@ PROGRAM = b"MZ" + b"\0" * 58 + b"\x40\0\0\0" + b"PE\0\0" + b"\0" * 20  # a Windo
 LURE = "2027年最新稅務審查通告，請電腦查閱.zip"
 
 
-def zipped(members, password_flag=False):
+def zipped(members, method=zipfile.ZIP_STORED, password_flag=False):
     buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w") as z:
+    with zipfile.ZipFile(buf, "w", method) as z:
         for name, data in members.items():
             z.writestr(name, data)
     data = bytearray(buf.getvalue())
@@ -299,3 +299,34 @@ def test_scan_command_checks_a_program_with_no_extension(tmp_path):
 def test_a_program_after_many_files_is_still_found():
     members = {f"f{i}.txt": b"" for i in range(10_050)} | {"z.exe": PROGRAM}
     assert inspect_file("a.zip", zipped(members)).verdict == "quarantine"
+
+
+def test_big_decoy_archives_dont_use_up_the_budget():
+    big = zipped({"filler.bin": b"\0" * (16 * 1024 * 1024)})
+    members = {f"decoy{i}.zip": big for i in range(4)} | {"invoice.zip": zipped({"invoice.pdf.exe": PROGRAM})}
+    assert inspect_file("files.zip", zipped(members, zipfile.ZIP_DEFLATED)).verdict == "quarantine"
+
+
+def test_a_big_raw_email_still_has_its_attachments_checked():
+    msg = EmailMessage()
+    msg["From"], msg["To"], msg["Subject"] = "a@example.com", "b@example.com", "通知"
+    msg.set_content("請查收附件。")
+    msg.add_attachment(PROGRAM + b"\0" * (5 * 1024 * 1024), maintype="application", subtype="octet-stream",
+                       filename="通知.exe")
+    msg_ = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "check_email", "arguments": {
+        "raw": msg.as_string()}}}
+    assert json.loads(handle(msg_, {})["result"]["content"][0]["text"])["verdict"] == "danger"
+
+
+def test_an_attachment_name_without_text_is_accepted():
+    msg = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "check_email", "arguments": {
+        "text": "附件", "attachments": [{"name": "setup.exe"}]}}}
+    assert json.loads(handle(msg, {})["result"]["content"][0]["text"])["verdict"] == "danger"
+
+
+@pytest.mark.parametrize("head", [b"\x7fELF" + b"\0" * 60, b"\xcf\xfa\xed\xfe" + b"\0" * 60])
+def test_scan_command_checks_linux_and_mac_programs_with_no_extension(tmp_path, head):
+    from agentxray.cli import main
+    path = tmp_path / "invoice"
+    path.write_bytes(head)
+    assert main(["scan", str(path)]) == 2

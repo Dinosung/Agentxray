@@ -9,7 +9,7 @@ from xml.parsers.expat import ExpatError
 from pathlib import Path
 
 from agentxray import server
-from agentxray.files import inspect_file
+from agentxray.files import inspect_file, program
 from agentxray.mac import audit
 from agentxray.mail import inspect_email
 from agentxray.report import report_cmd
@@ -67,8 +67,8 @@ def scan_cmd(a):
         data = sys.stdin.buffer.read() if a.file == "-" else Path(a.file).read_bytes()
     except OSError as e:
         sys.exit(f"agentxray: {e}")
-    named = Path(a.file).suffix.lower() if a.file != "-" else ".eml"
-    if named not in ("", ".eml", ".txt", ".html", ".htm") or (named == "" and data[:2] in (b"MZ", b"PK")):
+    named = Path(a.file).suffix.lower() if a.file != "-" else ""
+    if named not in ("", ".eml", ".txt", ".html", ".htm") or (named == "" and (program(data[:4096]) or data[:2] == b"PK")):
         r = inspect_file(Path(a.file).name, data)
         if a.agent:
             advice = server.advise(r, "file")

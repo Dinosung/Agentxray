@@ -26,7 +26,7 @@ LINKS = {"url", "iqy", "slk", "scf", "website"}  # shortcuts that open a link, o
 UNREAD = {"rar", "7z", "iso", "img", "vhd", "vhdx", "dmg", "cab", "arj", "ace", "lzh", "gz", "tgz", "xz", "bz2"}
 MACROS = {"docm", "dotm", "xlsm", "xltm", "xlam", "pptm", "potm", "ppam", "ppsm", "sldm"}
 ZIPS = {"zip", "docx", "xlsx", "pptx", "jar", "apk"}
-BINARY = RUNS | {"dll", "sys", "so", "dylib", "bin", "o", "node", "pyd", "efi", "drv", "ocx"}  # programs by name already
+BINARY = RUNS | {"dll", "sys", "so", "dylib", "bin", "o", "node", "pyd", "efi", "drv", "ocx", "jnilib", "bundle"}  # programs by name already
 SHOWN = {"pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "rtf", "csv", "jpg", "jpeg", "png", "gif", "heic",
          "mp3", "mp4", "mov", "zip", "htm", "html", "odt"}  # what a disguised program claims to be
 BIDI = re.compile("[\u200e\u200f\u202a-\u202e\u2066-\u2069]")  # "invoice\u202efdp.exe" shows as "invoiceexe.pdf"
@@ -35,10 +35,11 @@ ON_COMPUTER = re.compile(r"(?:電腦|电脑)\s*(?:版|上)?\s*(?:查閱|查阅|�
                          r"|(?:用|以|使用|在)\s*(?:電腦|电脑)|パソコンで|컴퓨터(?:에서|로)|\bPC\s*(?:で|版|에서)"
                          r"|\b(?:open|view|read|run)\b[^.\n]{0,24}\b(?:on|from|with|using) (?:a |an |your )?"
                          r"(?:pc|computer|desktop|laptop|windows)\b", re.I)
-HEAD = 1024  # bytes read from the start of a file or member
+HEAD = 4096  # bytes read from the start of a file or member
 DEPTH = 3  # zips inside zips that are listed
 NESTED = 20 * 1024 * 1024  # largest zip inside a zip that is read to list it
 BUDGET = 64 * 1024 * 1024  # bytes inflated in memory per file checked, across all members
+ENTRY = 1024  # budget each listed entry costs
 MEMBERS = 10_000  # entries per archive whose first bytes are read (every name is checked)
 SAME = 3  # findings of one kind kept per file: a zip of 10,000 programs needs only a few named
 PADDED = 100 * 1024 * 1024  # a member this big that compresses 100 to 1: a program inflated past what scanners read
@@ -86,7 +87,7 @@ def look(name, head, source, part, findings, depth, project, budget):
             add(findings, "macros", "medium", part, label)
     if program(head) and kind not in BINARY:
         risky = True
-        add(findings, "disguised", "high", part, f"{label} (a program inside)")
+        add(findings, "disguised" if kind else "hidden_program", "high", part, label)
     if source is not None and (head.startswith(b"PK") or kind in ZIPS):
         risky = listing(source, part, findings, depth, budget) or risky
     return risky
@@ -122,16 +123,17 @@ def listing(source, part, findings, depth, budget):
             infos = [i for i in z.infolist() if not i.is_dir()]
             names = {kind_of(i.filename)[0].lower() for i in infos}
             project = len(infos) > FEW or bool(names & MANIFESTS)
-            for n, info in enumerate(infos):
+            budget[0] -= ENTRY * len(infos)  # listing costs memory and time per entry, more in zips inside zips
+            for n, info in enumerate(sorted(infos, key=lambda i: i.file_size)):  # big decoys can't use up the budget
                 member = f"{part} > {escape(info.filename)[:100]}"
                 locked = info.flag_bits & 0x1
                 if locked:
                     add(findings, "encrypted_archive", "medium", part, info.filename)
                 if info.file_size > PADDED and info.file_size > 100 * max(info.compress_size, 1):
                     add(findings, "padded", "medium", member, info.filename)
-                if kind_of(info.filename)[0].lower() == "vbaproject.bin":
+                base, kind, _ = kind_of(info.filename)
+                if base.lower() == "vbaproject.bin":
                     add(findings, "macros", "medium", member, info.filename)
-                kind = kind_of(info.filename)[1]
                 head, inner = b"", None
                 if not locked and budget[0] > 0 and n < MEMBERS:
                     head = read(z, info, HEAD, budget)

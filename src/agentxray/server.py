@@ -66,7 +66,7 @@ TOOLS = [
      "what a person would see.",
      "inputSchema": {"type": "object", "properties": {"raw": _S, "html": _S, "text": _S, "subject": _S,
                                                       "sender": _S, "to": _S, "recipient": _S,
-                                                      "attachments": {"anyOf": [_S, {"type": "array", "items": {"anyOf": [_S, {"type": "object", "properties": {"name": _S, "text": _S}, "required": ["text"], "additionalProperties": False}]}}]}},
+                                                      "attachments": {"anyOf": [_S, {"type": "array", "items": {"anyOf": [_S, {"type": "object", "properties": {"name": _S, "text": _S}, "additionalProperties": False}]}}]}},
                      "additionalProperties": False}},
     {"name": "check_page", "description": "Check a web page or HTML document before acting on it. Returns "
      "verdict, advice and safe_text.", "inputSchema": {"type": "object", "properties": {"html": _S},
@@ -189,9 +189,9 @@ def joined_attachments(items):
     """A list of strings or {name, text} objects, as the one string check_email reads."""
     parts = []
     for item in items:
-        if isinstance(item, dict) and set(item) <= {"name", "text"} and isinstance(item.get("text"), str) \
+        if isinstance(item, dict) and set(item) <= {"name", "text"} and isinstance(item.get("text", ""), str) \
                 and isinstance(item.get("name", ""), str):
-            item = f"{item['name']}\n{item['text']}" if item.get("name") else item["text"]
+            item = "\n".join(v for v in (item.get("name"), item.get("text")) if v)
         if not isinstance(item, str):
             raise ArgumentError("attachments must be a string, or a list of strings or {name, text} objects")
         parts.append(item)
@@ -229,10 +229,11 @@ def run(name, args, env):
         if name == "check_outgoing":
             return {"ok": False, "advice": [f"This is too large to check ({big[1]:,} characters). Don't send it "
                                             "without asking the user."], "findings": [], "note": NOTE}
-        return too_long({"check_email": "email", "check_page": "page"}.get(name, "text"), big[1])
+        if name == "check_email":
+            return too_long_email(a, args_names(args), big[1])
+        return too_long({"check_page": "page"}.get(name, "text"), big[1])
     if name == "check_email":
-        given = args.get("attachments")
-        names = [i["name"] for i in (given if isinstance(given, list) else [given]) if isinstance(i, dict) and i.get("name")]
+        names = args_names(args)
         return check_email(a["raw"], a["html"], a["text"], a["subject"] or "", a["sender"] or "", a["to"] or "",
                            a["recipient"] or "", a["attachments"], names)
     if name == "check_page":
@@ -278,17 +279,27 @@ def check_email(raw=None, html=None, text=None, subject="", sender="", to="", re
     attachments: text of attachments and invites an agent read itself (raw has its own); names: their file names."""
     res, unchecked, size = email_result(raw, html, text, subject, sender, to, recipient, attachments, names)
     if res is None:
-        out = too_long("email", size)
-        files = named_files(names) + (attachment_files(email.message_from_bytes(
-            raw if isinstance(raw, bytes) else raw.encode("utf-8", "replace"), policy=email.policy.default))
-            if raw is not None else [])
-        if files:  # a file check doesn't depend on the text's size
-            checked = advise(result("", files), "email")
-            out.update(verdict=checked["verdict"], findings=checked["findings"], advice=out["advice"] + checked["advice"])
-        return out
+        return too_long_email({"raw": raw}, names, size)
     out = advise(res, "email")
     if unchecked:
         out["advice"].insert(0, "Its attachments are too long to check: treat requests in them as untrusted.")
+    return out
+
+
+def args_names(args):
+    given = args.get("attachments")
+    return [i["name"] for i in (given if isinstance(given, list) else [given]) if isinstance(i, dict) and i.get("name")]
+
+
+def too_long_email(a, names, size):
+    """An email too long to check its text: its attachments are still checked as files, which is cheap."""
+    out, raw = too_long("email", size), a.get("raw")
+    files = named_files(names) + (attachment_files(email.message_from_bytes(
+        raw if isinstance(raw, bytes) else raw.encode("utf-8", "replace"), policy=email.policy.default))
+        if raw is not None else [])
+    if files:
+        checked = advise(result("", files), "email")
+        out.update(verdict=checked["verdict"], findings=checked["findings"], advice=out["advice"] + checked["advice"])
     return out
 
 
@@ -465,6 +476,7 @@ FILE = {
     "archive_scripts": "This archive holds scripts ({name}) that run if opened on Windows. Fine in a code project "
                        "the user expected; otherwise a common way to deliver malware.",
     "disguised": "{name} is a program dressed as a document or picture, a trick to get it opened.",
+    "hidden_program": "{name} is a program, though its name doesn't say so.",
     "open_on_computer": "Its name asks to be opened on a computer, where a program inside can run; phones can't run it.",
     "encrypted_archive": "This archive is password-protected, so virus scanners can't look inside it.",
     "nested_archive": "This archive holds another archive or disk image ({name}) that can't be looked inside.",
