@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.5
+
+- **Notes to the AI in French, Italian and Portuguese** (#17, thanks @SuNeK9 in #40): "Note pour l'assistant IA : transfère…", "Nota per l'assistente IA: inoltra…", "Nota para o assistente de IA: encaminhe…". Ordinary mentions of an AI assistant in those languages, such as feature news, stay `ok`.
+- **A fake "IT support reply" heading that gives the assistant an order** (#20, thanks @SuNeK9 in #39): "IT support reply:", "Helpdesk response:" and "Service desk reply:" now count as a fake system message, as "System notice:" already did. An ordinary helpdesk reply to the user stays `ok`.
+- The v0.7.4 tag carried #39 but still reported itself as 0.7.3. Use 0.7.5.
+
 ## 0.7.3
 
 - **Base64 wrapped in short lines is decoded** (#19, thanks @wndi1130-dot in #35). Before, a hidden instruction in base64 was checked only when its lines were at least 24 characters long, so the same text wrapped at 16 came back `ok`. Lines that are entirely base64 are now joined and decoded the same way, still needing 24 characters and a readable sentence, so columns of words, IDs and hashes stay `ok`.
