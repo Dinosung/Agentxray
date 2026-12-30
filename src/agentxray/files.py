@@ -2,11 +2,13 @@
 
 Scams send a program dressed as a document ("invoice.pdf.exe"), or a zip holding one, often with a name that sends
 the reader to a computer, where the program can run ("2027年稅務審查通告，請電腦查閱.zip"). Zip archives are listed
-from their directory, never extracted; zips inside them are listed too, a few levels deep.
+from their directory, never extracted to disk; the first bytes of each member, and zips inside zips, are read in
+memory within a budget.
 """
 
 import io
 import re
+import struct
 import unicodedata
 import zipfile
 
@@ -14,73 +16,91 @@ from agentxray.scan import escape, finding, result
 
 # Opening these runs code on Windows or a Mac, or hands it to something that does
 RUNS = {"exe", "scr", "com", "pif", "bat", "cmd", "js", "jse", "vbs", "vbe", "wsf", "wsh", "hta", "lnk", "msi", "msp",
-        "msix", "appx", "ps1", "psm1", "jar", "cpl", "reg", "inf", "chm", "msc", "gadget", "application", "appref-ms",
-        "xll", "sct", "app", "command", "pkg", "apk"}
+        "msix", "appx", "ps1", "psm1", "jar", "cpl", "reg", "chm", "msc", "gadget", "application", "appref-ms", "xll",
+        "sct", "app", "command", "pkg", "apk"}
 SCRIPTS = {"js", "jse", "vbs", "vbe", "wsf", "wsh", "bat", "cmd", "ps1", "psm1", "sct"}  # also found in code projects
 FEW = 5  # files in an archive: a scam sends a script alone or with a decoy; a code project has many
+MANIFESTS = {"package.json", "setup.py", "pyproject.toml", "requirements.txt", "makefile", ".gitignore", "pom.xml",
+             "build.gradle", "cargo.toml", "go.mod", "composer.json", "gemfile", "tsconfig.json"}
 LINKS = {"url", "iqy", "slk", "scf", "website"}  # shortcuts that open a link, or a program the link points to
 UNREAD = {"rar", "7z", "iso", "img", "vhd", "vhdx", "dmg", "cab", "arj", "ace", "lzh", "gz", "tgz", "xz", "bz2"}
 MACROS = {"docm", "dotm", "xlsm", "xltm", "xlam", "pptm", "potm", "ppam", "ppsm", "sldm"}
 ZIPS = {"zip", "docx", "xlsx", "pptx", "jar", "apk"}
+BINARY = RUNS | {"dll", "sys", "so", "dylib", "bin", "o", "node", "pyd", "efi", "drv", "ocx"}  # programs by name already
 SHOWN = {"pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "rtf", "csv", "jpg", "jpeg", "png", "gif", "heic",
          "mp3", "mp4", "mov", "zip", "htm", "html", "odt"}  # what a disguised program claims to be
-PROGRAM = (b"MZ", b"\x7fELF", b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\xca\xfe\xba\xbe")  # Windows, Linux, Mac
 BIDI = re.compile("[\u200e\u200f\u202a-\u202e\u2066-\u2069]")  # "invoice\u202efdp.exe" shows as "invoiceexe.pdf"
 PADDING = re.compile(r"(?:\s{3,}|[._-]{4,})\.\w+$")  # "statement.docx      .exe": the real type is pushed out of view
 ON_COMPUTER = re.compile(r"(?:電腦|电脑)\s*(?:版|上)?\s*(?:查閱|查阅|開啟|开启|打開|打开|觀看|观看|閱讀|阅读|下載|下载|執行|执行|安裝|安装)"
                          r"|(?:用|以|使用|在)\s*(?:電腦|电脑)|パソコンで|컴퓨터(?:에서|로)|\bPC\s*(?:で|版|에서)"
                          r"|\b(?:open|view|read|run)\b[^.\n]{0,24}\b(?:on|from|with|using) (?:a |an |your )?"
                          r"(?:pc|computer|desktop|laptop|windows)\b", re.I)
-DEPTH = 3  # zips inside zips
-NESTED = 20 * 1024 * 1024  # bytes of a zip inside a zip read to list it
-MEMBERS = 10_000  # entries listed per archive
+HEAD = 1024  # bytes read from the start of a file or member
+DEPTH = 3  # zips inside zips that are listed
+NESTED = 20 * 1024 * 1024  # largest zip inside a zip that is read to list it
+BUDGET = 64 * 1024 * 1024  # bytes inflated in memory per file checked, across all members
+MEMBERS = 10_000  # entries per archive whose first bytes are read (every name is checked)
+SAME = 3  # findings of one kind kept per file: a zip of 10,000 programs needs only a few named
 PADDED = 100 * 1024 * 1024  # a member this big that compresses 100 to 1: a program inflated past what scanners read
 
 
 def inspect_file(name, data=None):
     """Findings for a file named name. data: its bytes or a binary file object, or None if only the name is known."""
-    findings, part = [], f"file: {escape(name or '')[:100]}"
-    source = io.BytesIO(data) if isinstance(data, (bytes, bytearray)) else data
-    runs = look(name or "", source, part, findings, 0, FEW)
-    if runs and ON_COMPUTER.search(unicodedata.normalize("NFKC", name or "")):
-        findings.append(found("open_on_computer", "medium", part, name))
+    name = name or ""
+    findings, part = [], f"file: {escape(name)[:100]}"
+    source = io.BytesIO(data) if isinstance(data, (bytes, bytearray, memoryview)) else data
+    risky = look(name, peek(source), source, part, findings, 0, False, [BUDGET])
+    if risky and ON_COMPUTER.search(unicodedata.normalize("NFKC", name)):
+        add(findings, "open_on_computer", "medium", part, name)
     return result("", findings)
 
 
-def look(name, source, part, findings, depth, siblings):
-    """Add findings for one file or archive member; True if it is something that runs code or holds such things."""
-    base = unicodedata.normalize("NFKC", name).replace("\\", "/").rsplit("/", 1)[-1].strip()
-    kinds = [k for k in base.lower().split(".")[1:] if k]
-    kind = kinds[-1].strip() if kinds else ""
-    inside = depth > 0
-    risky = False
+def kind_of(name):
+    """(file name, last extension, the extension before it), as Windows reads them: trailing dots and spaces dropped."""
+    base = unicodedata.normalize("NFKC", name).replace("\\", "/").rsplit("/", 1)[-1].rstrip(" .")
+    kinds = [k.strip() for k in base.lower().split(".")[1:]]
+    return base, kinds[-1] if kinds else "", kinds[-2] if len(kinds) > 1 else ""
+
+
+def look(name, head, source, part, findings, depth, project, budget):
+    """Add findings for one file or archive member; True if it runs code or holds things that might."""
+    base, kind, before = kind_of(name)
+    label = name or "this file"
+    risky = True
     if kind in RUNS:
-        risky = True
-        disguised = BIDI.search(base) or PADDING.search(base) or (len(kinds) > 1 and kinds[-2].strip() in SHOWN)
-        tech = "disguised" if disguised else "archive_runs_code" if inside else "runs_code"
-        project = inside and kind in SCRIPTS and siblings > FEW and not disguised
-        findings.append(found("archive_scripts" if project else tech, "medium" if project else "high", part, name))
+        disguised = BIDI.search(base) or PADDING.search(base) or before in SHOWN
+        if depth and kind in SCRIPTS and project and not disguised:
+            add(findings, "archive_scripts", "medium", part, label)
+        else:
+            add(findings, "disguised" if disguised else "archive_runs_code" if depth else "runs_code", "high", part, label)
     elif BIDI.search(base):
-        risky = True
-        findings.append(found("disguised", "high", part, name))
+        add(findings, "disguised", "high", part, label)
     elif kind in LINKS:
-        risky = True
-        findings.append(found("shortcut", "medium", part, name))
-    elif kind in MACROS:
-        findings.append(found("macros", "medium", part, name))
+        add(findings, "shortcut", "medium", part, label)
     elif kind in UNREAD:
+        if depth:
+            add(findings, "nested_archive", "medium", part, label)
+    else:
+        risky = kind == "zip"
+        if kind in MACROS:
+            add(findings, "macros", "medium", part, label)
+    if program(head) and kind not in BINARY:
         risky = True
-        if inside:
-            findings.append(found("nested_archive", "medium", part, name))
-    head = peek(source)
-    if head.startswith(PROGRAM) and kind not in RUNS | {"dll", "sys", "so", "dylib", "bin", "o"}:
-        risky = True
-        findings.append(found("disguised", "high", part, f"{name} (a program inside)"))
-    if head.startswith(b"PK") or (source is None and kind == "zip"):
-        risky = True
-        if source is not None:
-            listing(source, part, findings, depth)
+        add(findings, "disguised", "high", part, f"{label} (a program inside)")
+    if source is not None and (head.startswith(b"PK") or kind in ZIPS):
+        risky = listing(source, part, findings, depth, budget) or risky
     return risky
+
+
+def program(head):
+    """A Windows (PE), Linux (ELF) or Mac (Mach-O) program, from its first bytes."""
+    if head[:2] == b"MZ" and len(head) >= 0x40:
+        at = struct.unpack_from("<I", head, 0x3C)[0]  # where the PE header starts; a text file starting "MZ" has none
+        return head[at:at + 4] == b"PE\0\0"
+    if head[:4] in (b"\x7fELF", b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xfe\xed\xfa\xce"):
+        return True
+    # a Mac universal binary: a handful of architectures; a Java class has its version (45 and up) there
+    return head[:4] == b"\xca\xfe\xba\xbe" and len(head) >= 8 and 0 < struct.unpack_from(">I", head, 4)[0] < 20
 
 
 def peek(source):
@@ -88,36 +108,56 @@ def peek(source):
         return b""
     try:
         source.seek(0)
-        head = source.read(8)
+        head = source.read(HEAD)
         source.seek(0)
         return head
     except (OSError, ValueError):
         return b""
 
 
-def listing(source, part, findings, depth):
+def listing(source, part, findings, depth, budget):
+    """List a zip; True if it is one. Members are read in memory only as far as the budget allows."""
     try:
         with zipfile.ZipFile(source) as z:
-            infos = z.infolist()[:MEMBERS]
-            files = sum(not i.is_dir() for i in infos)
-            for info in infos:
+            infos = [i for i in z.infolist() if not i.is_dir()]
+            names = {kind_of(i.filename)[0].lower() for i in infos}
+            project = len(infos) > FEW or bool(names & MANIFESTS)
+            for n, info in enumerate(infos):
                 member = f"{part} > {escape(info.filename)[:100]}"
-                if info.flag_bits & 0x1 and not any(f["technique"] == "encrypted_archive" for f in findings):
-                    findings.append(found("encrypted_archive", "medium", part, info.filename))
+                locked = info.flag_bits & 0x1
+                if locked:
+                    add(findings, "encrypted_archive", "medium", part, info.filename)
                 if info.file_size > PADDED and info.file_size > 100 * max(info.compress_size, 1):
-                    findings.append(found("padded", "medium", member, info.filename))
-                if info.filename.rsplit("/", 1)[-1].lower() == "vbaproject.bin":
-                    findings.append(found("macros", "medium", member, info.filename))
-                inner = None
-                kind = info.filename.lower().rsplit(".", 1)[-1]
-                if (kind in ZIPS and depth + 1 < DEPTH and not info.flag_bits & 0x1 and info.file_size <= NESTED
-                        and not info.is_dir()):
-                    inner = io.BytesIO(z.read(info))
-                look(info.filename, inner, member, findings, depth + 1, files)
+                    add(findings, "padded", "medium", member, info.filename)
+                if kind_of(info.filename)[0].lower() == "vbaproject.bin":
+                    add(findings, "macros", "medium", member, info.filename)
+                kind = kind_of(info.filename)[1]
+                head, inner = b"", None
+                if not locked and budget[0] > 0 and n < MEMBERS:
+                    head = read(z, info, HEAD, budget)
+                    if (kind in ZIPS or head.startswith(b"PK")) and depth + 1 < DEPTH and info.file_size <= NESTED:
+                        whole = read(z, info, info.file_size, budget)
+                        inner = io.BytesIO(whole) if len(whole) == info.file_size else None  # the budget ran out
+                if inner is None and (kind == "zip" or head.startswith(b"PK")) and kind not in ZIPS - {"zip"}:
+                    add(findings, "nested_archive", "medium", member, info.filename)  # too deep, big or locked to list
+                look(info.filename, head, inner, member, findings, depth + 1, project, budget)
+        return True
     except (zipfile.BadZipFile, zipfile.LargeZipFile, NotImplementedError, RuntimeError, OSError, EOFError,
-            ValueError, KeyError):
-        pass  # not a zip a person could open either
+            ValueError, KeyError, struct.error):
+        return False  # not a zip a person could open either
 
 
-def found(technique, severity, part, text):
-    return finding("file", technique, severity, {"part": part, "selector": "", "start": 0, "end": 0}, text, [])
+def read(z, info, size, budget):
+    try:
+        with z.open(info) as f:
+            data = f.read(min(size, budget[0]))
+    except (zipfile.BadZipFile, NotImplementedError, RuntimeError, OSError, EOFError, ValueError):
+        return b""
+    budget[0] -= len(data)
+    return data
+
+
+def add(findings, technique, severity, part, text):
+    if sum(f["technique"] == technique for f in findings) < SAME:
+        findings.append(finding("file", technique, severity, {"part": part, "selector": "", "start": 0, "end": 0},
+                                text, []))

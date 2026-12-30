@@ -13,7 +13,7 @@ import pytest
 from agentxray import inspect_email, inspect_file
 from agentxray.server import check_email, handle
 
-PROGRAM = b"MZ" + b"\0" * 62  # the start of a Windows program, and nothing else
+PROGRAM = b"MZ" + b"\0" * 58 + b"\x40\0\0\0" + b"PE\0\0" + b"\0" * 20  # a Windows program's headers, nothing else
 LURE = "2027年最新稅務審查通告，請電腦查閱.zip"
 
 
@@ -192,3 +192,110 @@ def test_scan_command_checks_a_file(tmp_path, capsys):
     path.write_bytes(zipped({"通告.exe": PROGRAM}))
     assert main(["scan", str(path)]) == 2
     assert "file.archive_runs_code" in capsys.readouterr().out
+
+
+# Found in review
+
+def test_trailing_dots_and_spaces_dont_hide_the_type():
+    """Windows drops them, so "invoice.pdf.exe . ." runs as an .exe."""
+    assert inspect_file("invoice.pdf.exe . .").verdict == "quarantine"
+    assert inspect_file("setup.exe.").verdict == "quarantine"
+
+
+def test_attachment_names_given_to_check_email_are_checked():
+    msg = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "check_email", "arguments": {
+        "text": "請查收附件。", "attachments": [{"name": "invoice.pdf.exe", "text": ""}]}}}
+    out = json.loads(handle(msg, {})["result"]["content"][0]["text"])
+    assert out["verdict"] == "danger" and any("program" in line for line in out["advice"])
+    assert check_email(text="附件", names=[LURE])["verdict"] == "caution"
+
+
+def test_a_long_email_still_has_its_attachments_checked():
+    msg = EmailMessage()
+    msg["From"], msg["To"], msg["Subject"] = "a@example.com", "b@example.com", "通知"
+    msg.set_content("字" * 60_000)
+    msg.add_attachment(PROGRAM, maintype="application", subtype="octet-stream", filename="通知.exe")
+    out = check_email(raw=msg.as_bytes())
+    assert out["verdict"] == "danger" and any("too long" in line or "more than" in line for line in out["advice"])
+
+
+def test_advice_for_a_dangerous_attachment_doesnt_blame_the_ai():
+    msg = EmailMessage()
+    msg["From"], msg["To"], msg["Subject"] = "a@example.com", "b@example.com", "通知"
+    msg.set_content("請查收附件。")
+    msg.add_attachment(zipped({"通告.exe": PROGRAM}), maintype="application", subtype="zip", filename=LURE)
+    advice = " ".join(check_email(raw=msg.as_bytes())["advice"])
+    assert "program" in advice and "manipulate" not in advice
+
+
+def test_a_pipe_is_not_read(tmp_path):
+    import os
+    pipe = tmp_path / "pipe.zip"
+    os.mkfifo(pipe)
+    out, failed = call({"path": str(pipe)})
+    assert failed and "regular file" in out["error"]
+    out, failed = call({"path": str(tmp_path)})
+    assert failed
+
+
+@pytest.mark.parametrize("name, data", [
+    ("names.txt", b"MZ is a postcode prefix\n" * 50),
+    ("countries.csv", b"MZ,Mozambique\nMW,Malawi\n" * 50),
+    ("Hello.class", b"\xca\xfe\xba\xbe\x00\x00\x00\x34" + b"\0" * 64),
+])
+def test_ordinary_files_that_start_like_programs_stay_ok(name, data):
+    assert inspect_file(name, data).verdict == "allow"
+
+
+def test_driver_setup_info_is_not_a_program():
+    assert inspect_file("driver.zip", zipped({"driver/usb.inf": b"[Version]", "driver/usb.sys": b"\0"})).verdict == "allow"
+
+
+def test_a_program_under_another_name_inside_a_zip_is_danger():
+    assert ids(inspect_file("files.zip", zipped({"invoice.pdf": PROGRAM})))["file.disguised"] == "high"
+    assert inspect_file("files.zip", zipped({"README": PROGRAM})).verdict == "quarantine"
+
+
+def test_a_zip_too_deep_or_too_big_to_list_is_caution_not_ok():
+    deep = zipped({"payload.exe": PROGRAM})
+    for _ in range(4):
+        deep = zipped({"inner.zip": deep})
+    assert inspect_file("outer.zip", deep).verdict in ("flag", "quarantine")
+    assert "file.nested_archive" in ids(inspect_file("outer.zip", deep))
+
+
+def test_a_zip_after_junk_bytes_is_listed():
+    """7-Zip and WinRAR open a zip with other bytes in front of it."""
+    assert inspect_file("files.zip", b"junk" * 100 + zipped({"setup.exe": PROGRAM})).verdict == "quarantine"
+
+
+def test_a_zip_of_many_programs_names_a_few():
+    r = inspect_file("files.zip", zipped({f"{i}.exe": PROGRAM for i in range(200)}))
+    assert r.verdict == "quarantine" and len(r.findings) <= 3
+
+
+def test_a_small_code_project_is_caution():
+    r = inspect_file("site.zip", zipped({"p/index.js": b"x", "p/package.json": b"{}", "p/README.md": b"#"}))
+    assert r.verdict == "flag"
+
+
+def test_ok_file_advice_still_says_to_confirm():
+    out, _ = call({"name": "photos.zip"})
+    assert out["verdict"] == "ok" and any("confirm" in line for line in out["advice"])
+
+
+def test_file_objects_and_memoryviews():
+    data = zipped({"setup.exe": PROGRAM})
+    assert inspect_file("a.zip", io.BytesIO(data)).verdict == inspect_file("a.zip", memoryview(data)).verdict == "quarantine"
+
+
+def test_scan_command_checks_a_program_with_no_extension(tmp_path):
+    from agentxray.cli import main
+    path = tmp_path / "invoice"
+    path.write_bytes(PROGRAM)
+    assert main(["scan", str(path)]) == 2
+
+
+def test_a_program_after_many_files_is_still_found():
+    members = {f"f{i}.txt": b"" for i in range(10_050)} | {"z.exe": PROGRAM}
+    assert inspect_file("a.zip", zipped(members)).verdict == "quarantine"

@@ -67,7 +67,8 @@ def scan_cmd(a):
         data = sys.stdin.buffer.read() if a.file == "-" else Path(a.file).read_bytes()
     except OSError as e:
         sys.exit(f"agentxray: {e}")
-    if a.file != "-" and Path(a.file).suffix.lower() not in ("", ".eml", ".txt", ".html", ".htm"):
+    named = Path(a.file).suffix.lower() if a.file != "-" else ".eml"
+    if named not in ("", ".eml", ".txt", ".html", ".htm") or (named == "" and data[:2] in (b"MZ", b"PK")):
         r = inspect_file(Path(a.file).name, data)
         if a.agent:
             advice = server.advise(r, "file")

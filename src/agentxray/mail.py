@@ -32,10 +32,13 @@ def inspect_email(raw: bytes, *, mode: str = "strip", attachments: bool = True):
     for label, ctype, body in extras(msg) if attachments else ():
         nodes, lang = html_nodes(body) if ctype == "text/html" else ([(body, "", None)], None)
         findings += scan(nodes, lang, label, mode)[1]
-    for part in msg.walk():
-        if part.get_filename() and not part.is_multipart():
-            findings += inspect_file(part.get_filename(), part.get_payload(decode=True) or b"").findings
-    return result("\n\n".join(texts["text/html"] or texts["text/plain"]), findings)
+    return result("\n\n".join(texts["text/html"] or texts["text/plain"]), findings + attachment_files(msg))
+
+
+def attachment_files(msg):
+    """File findings for each attachment: cheap, whatever the size of the text."""
+    return [f for part in msg.walk() if part.get_filename() and not part.is_multipart()
+            for f in inspect_file(part.get_filename(), part.get_payload(decode=True) or b"").findings]
 
 
 def extras(msg):
