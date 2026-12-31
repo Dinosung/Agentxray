@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.0
+
+- **Links are checked, in emails and in messages pasted to `check_text` (SMS, LINE).** Most scams in Taiwan now arrive as a link: a fine, a tax refund, a parcel or an eTag toll "overdue", sent to an address that only looks official. Agentxray reads the addresses without opening them.
+  - `danger`: an address posing as a government site (`gov-tw.vip`, `mvdis-tw.com`, `www.gov.tw.tax-refund.top`; real ones end in `.gov.tw`); a lookalike of a bank, carrier, utility or shop (`esunbank-verify.top`, `post-tw.top` in a 【中華郵政】 message, `fetc-pay.cc`, `ctbcbank.com.tw.secure-login.icu`, `paypa1.com`, a Cyrillic `pаypal.com`); `https://www.gov.tw@evil.example`, which really goes to evil.example; a link that shows a bank's or the government's address but goes elsewhere.
+  - `caution`: a message that claims a government office (罰單, 國稅局, 健保…) and asks the reader to act through a link that isn't a government site; an SMS-style 【中華郵政】 or 【玉山銀行】 message linking outside that organisation; a bank, agency or "165" customer service asking to add a LINE account; a public IP address in a message asking to act.
+  - Reasons only: link shorteners (reurl.cc, bit.ly…) and international (IDN) addresses.
+  - The advice tells the assistant not to open the links, sign in or pay, and to point the user to the official site or app, or to 165.
+  - A bank's own email may track its links and offer its LINE account: when the sender is the organisation itself, those don't count.
+  - On 8,300 ordinary emails none became `danger` and 4 more became `caution` (a link showing one address and going to another, and public IP links in 2002-era mail). On 50,000 ordinary Chinese web texts none became `caution` or `danger`.
+- The setup messages and the skill ask the assistant to check a pasted or forwarded message, or one the user asks about, with `check_text`.
+
 ## 0.9.1
 
 - **Programs say where they would connect** (#52, by @k9ddo). A program's embedded addresses are reported as a `low` reason: Telegram bots, Discord webhooks, raw Pastebin links, IP:port addresses and other web hosts, skipping the certificate and schema addresses ordinary programs carry. Only the host name and a label reach the advice (`api.telegram.org (Telegram bot)`), never a path or a bot token, and at most 200 matches are read per program. It changes no verdict.
