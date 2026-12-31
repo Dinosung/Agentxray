@@ -252,6 +252,14 @@ def link_findings(text="", html=None, sender=""):
     warned = set() if acts else {h for s in re.split(r"[。！!？?\n]|\.\s", reading)  # "請勿點擊 mvdis-tw.top 等假網站"
                                  if any(map(told_not_to, ACTION.finditer(s))) for h in hosts if h in s.lower()}
     trusted_sender = official_gov(sender_domain) or owns(sender_domain, DOMAINS) or own_country_domain(sender_domain)
+    linked = {host(h) for h, _ in anchors}
+
+    def named(h, real, severity):
+        """In HTML mail a lure is a link: an address only written out, from the real sender, is a scam-awareness example
+        ("fake sites like amaz0n-support.com"); from anyone else it's still one to type, so caution."""
+        if root is None or h in linked or severity != "high":
+            return severity
+        return "low" if owns(sender_domain, (site(real), real)) else "medium"
 
     def add(technique, severity, why, about=""):
         if about in warned:
@@ -274,6 +282,7 @@ def link_findings(text="", html=None, sender=""):
             add("fake_government", "high", h, h)
         elif (imitated := imitates(h, acts, GOV_CLAIM.search(words) is not None))[0]:
             name, severity = imitated
+            severity = named(h, name, severity)
             add("fake_government" if official_gov(name) and severity == "high" else "lookalike", severity,
                 f"{h} (imitates {name})", h)
         elif "xn--" in h:
@@ -300,7 +309,8 @@ def link_findings(text="", html=None, sender=""):
                                                     for x in h.split(".") for t in re.split(r"[-_]", decoded(x)))]
                 # post-tw.top for post.gov.tw, esun-verify.top for esunbank.com
                 if borrowed:
-                    add("fake_government" if official_gov(domains[0]) else "lookalike", "high",
+                    severity = named(borrowed[0], domains[0], "high")
+                    add("fake_government" if official_gov(domains[0]) and severity == "high" else "lookalike", severity,
                         f"{borrowed[0]} (imitates {domains[0]})", borrowed[0])
                 elif not any(f["technique"] == "claims_government" or f["severity"] == "high" for f in found):
                     add("claims_brand", "medium", f"{stray[0]} (the message claims to be {m[1] or m[2]})")
