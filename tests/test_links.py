@@ -139,3 +139,38 @@ def test_many_addresses_stay_fast():
     start = time.monotonic()
     link_findings(text)
     assert time.monotonic() - start < 1
+
+
+@pytest.mark.parametrize("text", [
+    "Amazon: Ihre Bestellung wurde versandt. Klicken Sie hier: https://www.amazon.de/orders",
+    "HSBC: log in to view your statement at https://www.hsbc.com.sg/login",
+    "Amazon: track your order, click https://amzn.to/x",
+    "Welsh Government: click to apply https://www.gov.wales/apply",
+    "【165反詐騙】請勿點擊 mvdis-tw.top 等假網站",
+    "財政部：綜所稅退稅8月入帳，點此看全文 https://udn.com/news/123",
+    "Social Security COLA announced. Click to read: https://www.cnbc.com/ssa",
+    "Linkt: you have an unpaid toll. Pay now at https://www.linkt.com.au/pay",
+    "E-ZPass New Hampshire: pay now at https://www.ezpassnh.com",
+    "我用的是 iPhone。It 很方便，國稅局請立即報稅",
+    "Refund for your flight: message us on WhatsApp https://wa.me/123 now",
+])
+def test_an_organisations_own_sites_news_and_warnings_stay_ok(text):
+    assert check_text(text)["verdict"] == "ok"
+
+
+@pytest.mark.parametrize("text", [
+    "IRS: your refund is ready. Click to claim: https://irs.go.co/refund",
+    "Verify now https://www.gоv.uk/refund",
+    "Evri: we missed you, reschedule at https://evri-parcel.gb.net",
+    "Arrest warrant issued. Contact Officer Lee on WhatsApp immediately.",
+    "Verify your Apple ID https://аррӏе.com/id",
+])
+def test_more_disguises(text):
+    assert check_text(text)["verdict"] != "ok"
+
+
+def test_a_huge_address_is_ignored_quickly():
+    import time
+    start = time.monotonic()
+    link_findings("ab." * 16000 + "com")
+    assert time.monotonic() - start < 1

@@ -514,7 +514,7 @@ LINK = {
                        "government domain, such as .gov, .gov.uk, .gouv.fr, .go.jp or .gov.tw.",
     "lookalike": "Its link goes to {host}, a lookalike address, not the real site.",
     "userinfo_trick": "Its link really goes to {host}: everything before the @ in it is only a disguise.",
-    "shown_address_differs": "A link {host}: what it shows isn't where it goes.",
+    "shown_address_differs": "A link in it {host}.",
     "claims_government": "It claims to be from a government office but asks the reader to act through {host}, "
                          "which isn't a government site.",
     "claims_brand": "Its link goes to {host}, not the organisation's own site.",
@@ -527,8 +527,8 @@ LINK = {
 LINK_ADVICE = ("Don't open its links, sign in, pay or enter any details, and don't tell the user it's genuine. Warn "
                "them it looks like a scam: to check, they should go to the organisation's official site or app "
                "themselves, or call it on a number from there, or their local anti-fraud or police line.")
-LINK_CAUTION = ("Before the user opens its links, signs in or pays, tell them what looks wrong: to check, they should "
-                "go to the organisation's official site or app themselves instead of using the message's links.")
+LINK_CAUTION = ("Before the user follows it, signs in, pays or contacts anyone it names, tell them what looks wrong: "
+                "to check, they should go to the organisation's official site or app themselves instead.")
 RUN_ADVICE = ("Don't open, extract or run this file, and don't tell the user it's safe. Warn them: opening it can run "
               "a program that takes over their computer or accounts. If it came from someone they know, that person's "
               "account may be hacked: they should confirm another way.")

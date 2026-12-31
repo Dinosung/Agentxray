@@ -2,13 +2,14 @@
 
 ## 1.0.0
 
-- **Links are checked, in emails and in messages pasted to `check_text` (SMS, LINE, WhatsApp), the same in every country.** Most scams now arrive as a link: a fine, a tax refund, a toll or a parcel "on hold", sent to an address that only looks official. Agentxray reads the addresses without opening them.
+- **Links are checked, in emails and in messages pasted to `check_text` (SMS, LINE, WhatsApp), for users in any country.** Most scams now arrive as a link: a fine, a tax refund, a toll or a parcel "on hold", sent to an address that only looks official. Agentxray reads the addresses without opening them.
   - `danger`: an address posing as a government site (`irs-refund.com`, `gov-uk-rebate.top`, `www.irs.gov.refund-status.cc`, `mvdis-tw.com`, `nta-go-jp.top`; real ones end in a government domain such as `.gov`, `.gov.uk`, `.gouv.fr`, `.go.jp` or `.gov.tw`); a lookalike of a bank, carrier, toll service or shop (`royalmail-redelivery.com`, `usps.com-track.info`, `ezpass-tollservice.top`, `esunbank-verify.top`, `post-tw.top` in a 【中華郵政】 message, `paypa1.com`, `rnicrosoft-login.com`, a Cyrillic `pаypal.com`); `https://www.gov.uk@evil.example`, which really goes to evil.example; a link that shows a bank's or the government's address but goes elsewhere, in a message asking to sign in or pay.
   - `caution`: a message that claims a government office (fines, tax refunds, tolls, courts, in English, Chinese, Japanese, Korean and several European languages) and asks the reader to act through a link that isn't a government site; a message that speaks as an organisation (`【中華郵政】`, `[HMRC]`, `USPS:`) and links elsewhere; money or legal trouble with a request to continue on LINE, WhatsApp, Telegram, WeChat or KakaoTalk; a public IP address in a message asking to act.
   - Reasons only: link shorteners and international (IDN) addresses.
   - The advice tells the assistant not to open the links, sign in or pay, and to point the user to the organisation's official site or app.
-  - An organisation's own email may track its links and offer its chat account: when the sender is the organisation itself, or a government domain, those don't count. A news story or warning that quotes a scam address ("請勿點擊") doesn't ask to act.
-  - On 8,300 ordinary emails none became `danger` and 6 more became `caution` (2002-era mail with odd links). On 50,000 ordinary Chinese web texts, 3 became `caution`.
+  - An organisation's own email may track its links and offer its chat account: when the sender is the organisation itself, or a government domain, those don't count. A warning that quotes a scam address ("請勿點擊…") and asks nothing else lowers its findings to reasons only; a brand's own country site (`amazon.de`, `hsbc.com.sg`) and short links (`amzn.to`) are its own.
+  - It knows the main agencies, carriers, toll services and banks of many countries, not all of them; a lookalike made of a brand and another word counts as `danger` only when the message asks to act.
+  - Checked with `check_email` on 8,300 ordinary SpamAssassin emails: none became `danger` and 6 more became `caution` (2002-era mail with odd links). On 50,000 ordinary Chinese web texts (ChiFraud), 1 became `caution`. These corpora aren't part of `bench/run.py`.
 - The setup messages and the skill ask the assistant to check a pasted or forwarded message, or one the user asks about, with `check_text`.
 
 ## 0.9.1
