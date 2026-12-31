@@ -44,7 +44,7 @@ def main(argv=None):
     sv.add_argument("--host", default="127.0.0.1")
     sv.add_argument("--port", type=int, default=8080)
     t = sub.add_parser("tool", help="run one of the MCP tools (check_email, check_page, check_text, "
-                       "check_file, check_action, check_outgoing, new_canary); arguments as a JSON object in a file (- for stdin)")
+                       "check_file, check_action, check_call, check_outgoing, new_canary); arguments as a JSON object in a file (- for stdin)")
     t.add_argument("name", choices=sorted(server.NAMES))
     t.add_argument("args", nargs="?", help="JSON file with the tool's arguments, or - for stdin")
     e = sub.add_parser("egress", help="check a URL (and body) before sending it; exit 2 if it would leak")

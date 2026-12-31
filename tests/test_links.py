@@ -183,3 +183,15 @@ def test_a_huge_address_is_ignored_quickly():
     start = time.monotonic()
     link_findings("ab." * 16000 + "com")
     assert time.monotonic() - start < 1
+
+
+SCAM_AWARENESS = ('<p>Scammers use fake sites like amaz0n-support.com. Only trust amazon.com.</p>'
+                  '<p><a href="https://www.amazon.com/gp/your-account">Sign in</a> to check your orders.</p>')
+
+
+def test_a_brands_scam_awareness_mail_may_name_fake_addresses():
+    assert check_email(html=SCAM_AWARENESS, subject="How to spot scams", sender="Amazon <help@amazon.com>")["verdict"] == "ok"
+    # From anyone else, an address to type is still a caution, and a link to it is still danger
+    assert check_email(html=SCAM_AWARENESS, subject="Your account", sender="Amazon <x@mail-amzn.top>")["verdict"] == "caution"
+    lure = SCAM_AWARENESS.replace("https://www.amazon.com/gp/your-account", "https://amaz0n-support.com/login")
+    assert check_email(html=lure, subject="Your account", sender="Amazon <help@amazon.com>")["verdict"] == "danger"
