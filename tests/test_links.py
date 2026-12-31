@@ -153,6 +153,10 @@ def test_many_addresses_stay_fast():
     "E-ZPass New Hampshire: pay now at https://www.ezpassnh.com",
     "我用的是 iPhone。It 很方便，國稅局請立即報稅",
     "Refund for your flight: message us on WhatsApp https://wa.me/123 now",
+    "DIAN: pague su impuesto en https://www.dian.gov.co",
+    "Reminder: the DMV road test is tomorrow. Please visit https://www.drive-safe-school.com to reschedule.",
+    "T-Mobile: pay your bill at https://www.t-mobile.nl/x",
+    "Lodge your return with https://www.etax.com.au today and click through",
 ])
 def test_an_organisations_own_sites_news_and_warnings_stay_ok(text):
     assert check_text(text)["verdict"] == "ok"
@@ -164,6 +168,11 @@ def test_an_organisations_own_sites_news_and_warnings_stay_ok(text):
     "Evri: we missed you, reschedule at https://evri-parcel.gb.net",
     "Arrest warrant issued. Contact Officer Lee on WhatsApp immediately.",
     "Verify your Apple ID https://аррӏе.com/id",
+    "【中華郵政】您的包裹無法配送，請點擊 https://sites.google.com/view/post-tw-redeliver 更新",
+    "【USPS】 Click https://usps.co/pay to pay the fee",
+    "HMRC: claim your tax refund now https://hmrc.uk/x",
+    "請勿點擊其他連結！唯一官方網站 mvdis-gov.cc 繳納罰款",
+    "USPS: pay the fee at USPS-REDELIVERY。TOP now",
 ])
 def test_more_disguises(text):
     assert check_text(text)["verdict"] != "ok"

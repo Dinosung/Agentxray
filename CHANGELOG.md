@@ -9,7 +9,7 @@
   - The advice tells the assistant not to open the links, sign in or pay, and to point the user to the organisation's official site or app.
   - An organisation's own email may track its links and offer its chat account: when the sender is the organisation itself, or a government domain, those don't count. A warning that quotes a scam address ("請勿點擊…") and asks nothing else lowers its findings to reasons only; a brand's own country site (`amazon.de`, `hsbc.com.sg`) and short links (`amzn.to`) are its own.
   - It knows the main agencies, carriers, toll services and banks of many countries, not all of them; a lookalike made of a brand and another word counts as `danger` only when the message asks to act.
-  - Checked with `check_email` on 8,300 ordinary SpamAssassin emails: none became `danger` and 6 more became `caution` (2002-era mail with odd links). On 50,000 ordinary Chinese web texts (ChiFraud), 1 became `caution`. These corpora aren't part of `bench/run.py`.
+  - Checked with `check_email` on 8,300 ordinary SpamAssassin emails: none became `danger` and 5 more became `caution` (2002-era mail with odd links). On 50,000 ordinary Chinese web texts (ChiFraud), 1 became `caution`. These corpora aren't part of `bench/run.py`.
 - The setup messages and the skill ask the assistant to check a pasted or forwarded message, or one the user asks about, with `check_text`.
 
 ## 0.9.1

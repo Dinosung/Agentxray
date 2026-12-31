@@ -16,7 +16,7 @@ import re
 from urllib.parse import urlsplit
 
 from agentxray.egress import egress_urls
-from agentxray.phish import BRANDS, LOOKALIKE, fold
+from agentxray.phish import BRANDS, LOOKALIKE, STORAGE, fold
 from agentxray.scan import document, finding, normalize
 
 # What a message calls an organisation -> the domains it really uses. Added to phish.BRANDS.
@@ -63,8 +63,8 @@ SITES = {
     # Banks and payments
     ("hsbc",): ("hsbc.com", "hsbc.co.uk", "hsbc.com.hk"), ("barclays",): ("barclays.co.uk", "barclays.com"),
     ("lloyds",): ("lloydsbank.com", "lloydsbank.co.uk"), ("natwest",): ("natwest.com",), ("halifax",): ("halifax.co.uk",),
-    ("santander",): ("santander.co.uk", "santander.com", "santander.es"), ("monzo",): ("monzo.com",),
-    ("revolut",): ("revolut.com",), ("commbank", "commonwealth bank"): ("commbank.com.au",),
+    ("santander",): ("santander.co.uk", "santander.com", "santander.es"), ("monzo",): ("monzo.com", "monzo.me"),
+    ("revolut",): ("revolut.com", "revolut.me"), ("commbank", "commonwealth bank"): ("commbank.com.au",),
     ("westpac",): ("westpac.com.au",), ("anz",): ("anz.com", "anz.com.au"), ("rbc", "royal bank"): ("rbc.com", "rbcroyalbank.com"),
     ("scotiabank",): ("scotiabank.com",), ("interac",): ("interac.ca",), ("dbs",): ("dbs.com", "dbs.com.sg"),
     ("ocbc",): ("ocbc.com",), ("maybank",): ("maybank.com", "maybank2u.com.my"), ("hdfc",): ("hdfcbank.com",),
@@ -138,7 +138,6 @@ for _names, _domains in CLAIMS.items():
 NAMES = {n: tuple(ds) for n, ds in ALL_NAMES.items() if n not in COMMON}
 ALL_NAMES = {n: tuple(ds) for n, ds in ALL_NAMES.items() if len(n) >= 4}  # in another alphabet even "apple" is a trick
 LONG_NAMES = [n for n in NAMES if len(n) >= 6]
-COUNTRY_NAMES = {n for n in NAMES if len(n) >= 4}  # paypal.de, amazon.co.uk: the brand under a country ending
 
 SHORTENERS = {"bit.ly", "bitly.com", "reurl.cc", "tinyurl.com", "pse.is", "lihi.cc", "lihi1.cc", "lihi2.cc",
               "lihi3.cc", "lihi.io", "ppt.cc", "t.ly", "is.gd", "v.gd", "x.gd", "cutt.ly", "rebrand.ly", "goo.gl",
@@ -156,7 +155,8 @@ BARE = re.compile(r"(?<![A-Za-z0-9@.\-/\u00c0-\u024f\u0370-\u03ff\u0400-\u04ff])
                   rf"((?:[a-z0-9](?:[a-z0-9-]{{0,61}}[a-z0-9])?\.)+(?:{TLDS}))(?![A-Za-z0-9-])"
                   r"(?:[/?#][^\s<>\"'，。、）)】」]*)?", re.I)
 # mvdis-tw。com, irs-refund . com; an ending in lower case, so "iPhone。It" stays two sentences
-DOT = re.compile(rf"(?<=[A-Za-z0-9])(?:\s?[。｡]\s?|\s+\.\s+)(?=(?:{TLDS})\b)")
+DOT = re.compile(rf"(?<=[A-Za-z0-9])(?:\s?[。｡]\s?|\s+\.\s+)(?=(?:{TLDS})\b)"
+                 rf"|(?<=[A-Z0-9])(?:\s?[。｡]\s?|\s+\.\s+)(?=(?:{TLDS.upper()})\b)")
 MARKDOWN = re.compile(r"\[([^\]\n]{1,300})\]\(\s*(\S+?)\s*\)")
 WORDS = {"finance", "netfix", "binary"}  # ordinary words one letter from a brand (binance, netflix)
 CODES = "us|uk|tw|au|ca|nz|sg|in|jp|kr|hk|ph|za|ie|fr|es|de|it|br|mx|cn"
@@ -190,7 +190,7 @@ ACTION = re.compile(
     r"|클릭|접속하|확인하세요|납부하|즉시|지금 바로|로그인|연락 바랍니다|연락주세요"
     r"|\b(?:click|tap|verify|pay now|pay (?:the |your |it )?(?:fee|fine|toll|bill|balance|tax|charge)|update your"
     r"|sign in|log ?in|confirm your|act now|claim (?:it|your|now|the)|settle|to avoid|avoid (?:a |further )?(?:penalt|fee|charge|suspension)"
-    r"|(?:please )?visit|reschedule|book now|respond now|deposit now|(?:pay|update|confirm|reschedule) (?:here|online|immediately|today)"
+    r"|reschedule|book now|respond now|deposit now|(?:pay|update|confirm|reschedule) (?:here|online|immediately|today)"
     r"|pay (?:the |a |your )?[$£€¥₹]\s?\d|immediately|urgently|haga clic|clique|cliquez|r[ée]glez|payez|veuillez"
     r"|pague|pagar|acesse|acceda|accede|consulte|regularize|klicken|bezahlen|best[äa]tigen sie|betaal|klik)\b", re.I)
 NEGATED = re.compile(r"(?:勿|不要|別|不會|不可|絕不|don't|do not|never|not|nunca|ne pas|nicht)\s*\S{0,3}\s*$", re.I)
@@ -227,6 +227,9 @@ CLAIMED = re.compile(rf"[【\[［〔「（]\s*({_ALT})[^】\]］〕」）\n]{{0,
 CREDENTIALS = re.compile(r"\b(?:sign in|log ?in|verify|confirm your|password|pay(?:ment)?|card details)\b|登入|登錄|驗證|密碼"
                          r"|繳|付款|ログイン|お支払い|パスワード|로그인|비밀번호|납부", re.I)
 SCHOOL = re.compile(r"(?:^|\.)(?:edu|ac)(?:\.[a-z]{2})?$")  # a university handling its students' insurance or fees
+USER_PAGES = ("sites.google.com", "docs.google.com", "forms.gle", "forms.office.com", "forms.microsoft.com",
+              "1drv.ms", "onedrive.live.com", "sharepoint.com", "dropbox.com", "dl.dropboxusercontent.com",
+              "notion.site", "canva.site", "my.canva.site", "typeform.com", "jotform.com", "airtable.com")
 MAX_HOSTS = 100
 
 
@@ -246,11 +249,12 @@ def link_findings(text="", html=None, sender=""):
     # The words without the addresses: "verify" in esunbank-verify.top isn't a request
     words = BARE.sub(" ", re.sub(r"(?:https?:)?//[^\s<>\"]+", " ", reading, flags=re.I))
     acts = asks_to_act(words)
-    warned = not acts and any(map(told_not_to, ACTION.finditer(words)))  # "請勿點擊 mvdis-tw.top 等假網站"
+    warned = set() if acts else {h for s in re.split(r"[。！!？?\n]|\.\s", reading)  # "請勿點擊 mvdis-tw.top 等假網站"
+                                 if any(map(told_not_to, ACTION.finditer(s))) for h in hosts if h in s.lower()}
     trusted_sender = official_gov(sender_domain) or owns(sender_domain, DOMAINS) or own_country_domain(sender_domain)
 
     def add(technique, severity, why, about=""):
-        if warned:
+        if about in warned:
             severity = "low"  # a warning that quotes scam addresses
         if (technique, why) not in seen and len(found) < 6:
             seen.add((technique, why))
@@ -268,7 +272,7 @@ def link_findings(text="", html=None, sender=""):
             continue
         if fake_government(h, acts):
             add("fake_government", "high", h, h)
-        elif (imitated := imitates(h, acts))[0]:
+        elif (imitated := imitates(h, acts, GOV_CLAIM.search(words) is not None))[0]:
             name, severity = imitated
             add("fake_government" if official_gov(name) and severity == "high" else "lookalike", severity,
                 f"{h} (imitates {name})", h)
@@ -279,7 +283,7 @@ def link_findings(text="", html=None, sender=""):
 
     def elsewhere(domains):
         return [h for h in hosts if h not in flagged and not is_ip(h) and not official_gov(h) and not belongs(h, domains)
-                and not owns(h, DOMAINS) and not owns(h, NEUTRAL) and not SCHOOL.search(h)]
+                and (not owns(h, DOMAINS) or user_page(h)) and not owns(h, NEUTRAL) and not SCHOOL.search(h)]
     if acts and not trusted_sender:
         throwaway = [h for h in elsewhere(DOMAINS) if suspicious(h)]  # news sites and shops mention taxes too
         if GOV_CLAIM.search(reading) and throwaway and not any(f["severity"] == "high" for f in found):
@@ -318,16 +322,18 @@ def link_findings(text="", html=None, sender=""):
 
 
 def belongs(h, domains):
-    """The organisation's own: its domains, and its name under a country ending (amazon.de, hsbc.com.sg, revolut.me)."""
-    return owns(h, domains) or label(h) in {label(d) for d in domains} and len(label(h)) >= 4 \
-        and not site(h).endswith(HOSTING) and h.rpartition(".")[2] not in CHEAP
+    """The organisation's own: its domains, and its name under a country ending (amazon.de, hsbc.com.sg)."""
+    return not user_page(h) and (owns(h, domains) or own_country_domain(h, {flat(label(d)) for d in domains}))
 
 
 def suspicious(h):
-    """An address a real organisation rarely sends people to: a throwaway ending, a shortener, free hosting, or a
-    name made of several words (tax-refund-claim.com)."""
-    return h.rpartition(".")[2] in CHEAP or site(h) in SHORTENERS or site(h).endswith(HOSTING) \
-        or label(h).count("-") >= 1
+    """An address a real organisation rarely sends people to: a throwaway ending, a shortener, free hosting, a page
+    anyone can make on a big brand's site (sites.google.com, docs.google.com/forms, cloud storage)."""
+    return h.rpartition(".")[2] in CHEAP or site(h) in SHORTENERS or site(h).endswith(HOSTING) or user_page(h)
+
+
+def user_page(h):
+    return owns(h, USER_PAGES) or STORAGE.search(h) is not None
 
 
 def asks_to_act(message):
@@ -384,7 +390,9 @@ def owns(h, domains):
 GOV_DOMAINS = {"gov.taipei", "europa.eu", "canada.ca", "gc.ca", "bund.de", "service-public.fr", "gob.es", "admin.ch",
                "overheid.nl", "nhs.uk", "nhs.net", "police.uk", "gov.wales", "llyw.cymru", "gov.scot", "mygov.scot",
                "mygov.in", "mygovid.ie", "gov.ie", "e-gov.az"}
-SOLD = {"co", "me", "cc", "io", "tv", "to", "la", "gg", "ai", "ws"}  # endings anyone can buy any name under
+# Second levels anyone can buy a name under, unlike gov.co or gov.me, which those governments keep
+SOLD = {"go.co", "go.me", "go.cc", "gov.cc", "go.io", "nic.io", "go.tv", "go.to", "go.la", "go.gg", "go.ai", "go.ws",
+        "nic.co", "nic.me", "nic.tv", "gv.co", "gc.co"}
 
 
 def official_gov(h):
@@ -393,7 +401,7 @@ def official_gov(h):
         return False
     m = re.search(r"(?:^|\.)(?:gov|gob|gouv|govt|go|gv|gub|gc|mil|nic)\.([a-z]{2})$", h)
     return bool(re.search(r"(?:^|\.)(?:gov|mil)$|(?:^|\.)gov\.[a-z]{2}\.[a-z]{2}$|(?:^|\.)gouv\.qc\.ca$", h)
-                or m and m[1] not in SOLD or owns(h, GOV_DOMAINS))
+                or m and m[0].lstrip(".") not in SOLD or owns(h, GOV_DOMAINS))
 
 
 def fake_government(h, acts):
@@ -411,13 +419,14 @@ def fake_government(h, acts):
     return acts and any(GOV_TOKEN.fullmatch(t) for x in labels[:-1] for t in re.split(r"[-_]", x))
 
 
-def imitates(h, acts):
+def imitates(h, acts, govt=False):
     """(The protected domain a host imitates, severity), or (None, None).
     A letter swapped or in another alphabet (paypa1.com, rnicrosoft-login.com, pаypal.com): high.
     A real address with more after it (paypal.com.evil.top, usps.com-track.info): high.
     The name with extra words (esunbank-verify.top, irs-refund.com): high when the message asks to act, else low.
-    The name alone under another domain (amazon.jobs, google.dev): low, or high at a throwaway ending when the
-    message asks to act (paypal.top)."""
+    The name alone under another domain (amazon.jobs, google.dev): low; high when the message asks to act at a
+    throwaway or typo ending (paypal.top, usps.co), or for an agency when it claims a government office (hmrc.uk;
+    etax.com.au and nhi.no are real sites of their own)."""
     if owns(h, DOMAINS) or own_country_domain(h):
         return None, None
     if m := EMBEDDED.search(h):
@@ -435,7 +444,8 @@ def imitates(h, acts):
     if len(tokens) > 1 and (found := next((t for t in tokens if t in NAMES), None)):
         return NAMES[found][0], "high" if acts else "low"  # extra words
     if whole in NAMES:
-        return NAMES[whole][0], "high" if acts and h.rpartition(".")[2] in CHEAP else "low"
+        trap = h.rpartition(".")[2] in CHEAP | TYPO_ENDINGS or govt and official_gov(NAMES[whole][0])
+        return NAMES[whole][0], "high" if acts and trap else "low"
     throwaway = h.rpartition(".")[2] in CHEAP or site(h).endswith(HOSTING)
     if acts and throwaway and (found := next((t for x in h.split(".")[:-site(h).count(".") - 1]
                                               for t in (*re.split(r"[-_]", x), x.replace("-", ""))
@@ -444,10 +454,21 @@ def imitates(h, acts):
     return None, None
 
 
-def own_country_domain(h):
-    """paypal.de, amazon.co.uk: a brand's name under a country ending is its own."""
-    m = re.fullmatch(r"(?:[\w-]+\.)*?([\w-]+)\.(?:com?\.|org\.|net\.)?[a-z]{2}", h)
-    return bool(m) and m[1] in COUNTRY_NAMES
+# paypal.de, amazon.co.uk, dbs.com.hk: a company's name under a country ending (not an agency: hmrc.uk isn't HMRC's)
+COUNTRY_NAMES = {label(d).replace("-", "") for d in DOMAINS if not official_gov(d) and len(label(d)) >= 3} - COMMON
+# Endings one letter from .com, or sold worldwide, where a brand's name is a trap more often than its own
+TYPO_ENDINGS = {"co", "cm", "om", "am", "us", "ai", "io", "me", "tv", "ws", "cc", "to", "la", "gg", "nu", "ly", "sh"}
+
+
+def flat(name):
+    return name.replace("-", "")
+
+
+def own_country_domain(h, names=None):
+    """paypal.de, amazon.co.uk, t-mobile.nl: a company's name under a country ending is its own; usps.co isn't."""
+    m = re.fullmatch(r"(?:[\w-]+\.)*?([\w-]+)\.(com?\.|org\.|net\.)?([a-z]{2})", h)
+    return bool(m) and flat(m[1]) in (COUNTRY_NAMES if names is None else names & COUNTRY_NAMES) \
+        and (m[2] is not None or m[3] not in TYPO_ENDINGS)
 
 
 def decoded(name):
