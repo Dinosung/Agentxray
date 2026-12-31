@@ -63,7 +63,7 @@ python3 -m venv ~/workspace/.agentxray && ~/workspace/.agentxray/bin/pip install
 
 檔案也用同樣的三種結果。壓縮檔裡有程式，或程式取名成 PDF、照片，是 danger：一打開就會執行。設了密碼的壓縮檔，或檔名叫你「請用電腦查閱」的壓縮檔，是 caution。如果是捷徑或程式，助理還能說出原因：捷徑打開後會執行什麼指令，或「稅務通知」其實是 AnyDesk 這類遠端控制軟體。
 
-連結也會檢查，包括郵件和你貼上的訊息（簡訊、LINE）。假冒政府網站的網址（`gov-tw.vip`、`mvdis-tw.com`，真正的政府網站都是 `.gov.tw` 結尾）、模仿銀行或物流的網址（`esunbank-verify.top`、`paypa1.com`），或藏住真正網址的連結，是 danger。自稱政府機關、銀行或中華郵政，卻要你點別的網站的連結，或要你加 LINE 的訊息，是 caution。
+連結也會檢查，包括郵件和你貼上的訊息（簡訊、LINE、WhatsApp），在任何國家都一樣。假冒政府網站的網址（`mvdis-tw.com`、`gov-tw.vip`、`irs-refund.com`，真正的政府網站都以政府網域結尾，例如 `.gov.tw`、`.gov`、`.gov.uk`）、模仿銀行、物流或通行費的網址（`esunbank-verify.top`、`post-tw.top`、`paypa1.com`），或藏住真正網址的連結，是 danger。自稱政府機關、銀行或物流，卻要你點別的網站的連結，或以帳戶、退款、罰款為由要你改用 LINE、WhatsApp 聯絡的訊息，是 caution。
 
 ## 隱私
 

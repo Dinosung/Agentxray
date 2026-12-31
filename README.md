@@ -49,7 +49,7 @@ Most of the time, nothing: your assistant answers as usual. Behind the scenes, e
 
 Files get the same verdicts. A zip that holds a program, or a program named like a PDF or photo, is danger: opening it runs it. A password-protected zip, or one whose name asks you to "open it on a computer", is caution. For a shortcut or a program, your assistant can also tell you why: the command a shortcut would run, or that a "tax notice" is really remote-control software like AnyDesk.
 
-Links too, in emails and in messages you paste (SMS, LINE). An address posing as a government site (`gov-tw.vip`, `mvdis-tw.com`: real ones end in `.gov.tw`), a lookalike of a bank or a carrier (`esunbank-verify.top`, `paypa1.com`), or a link hiding its real address is danger. A message that claims to be a government office, a bank or 中華郵政 but sends you to a link elsewhere, or asks you to add a LINE account, is caution.
+Links too, in emails and in messages you paste (SMS, LINE, WhatsApp), in any country. An address posing as a government site (`irs-refund.com`, `gov-uk-rebate.top`, `mvdis-tw.com`: real ones end in a government domain like `.gov`, `.gov.uk` or `.gov.tw`), a lookalike of a bank, a carrier or a toll service (`royalmail-redelivery.com`, `usps.com-track.info`, `paypa1.com`), or a link hiding its real address is danger. A message that claims to be a government office, a bank or a carrier but sends you to a link elsewhere, or raises money trouble and asks you to continue on LINE or WhatsApp, is caution.
 
 On caution or danger, your assistant warns you and checks with you before acting on that email. For phishing signs and hidden instructions, it's told not to click, reply, pay or share anything because of it.
 
