@@ -468,6 +468,13 @@ CALL = {
                    "the opening of a tech-support scam.",
     "prize": "They said the user won or was picked for a prize. Unasked prizes, above all with a fee or an app to "
              "install, are scams.",
+    "atm_to_cancel": "They said to go to an ATM or online banking to cancel a charge or an instalment. An ATM can only "
+                     "send money out: no bank cancels anything that way.",
+    "handoff_to_police": "They offered to put the user through to the police or a prosecutor. Real police don't take "
+                         "over a bank's or a shop's call; it's how impersonation scams build trust.",
+    "guaranteed_profit": "They promised guaranteed or risk-free profits. No real investment can promise that.",
+    "family_in_trouble": "The caller claimed to be a relative with a new number or in trouble. Hang up and call that "
+                         "relative on the number the user already has before sending anything.",
     "fake_renewal": "They said a subscription renewed and charged the user, and offered to cancel or refund it. That's "
                     "how Geek Squad, Norton and McAfee renewal scams start; check the bank or card statement instead.",
     "computer_steering": "They tried to guide someone through a computer (keys to press, a site to type) while claiming "
