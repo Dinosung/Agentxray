@@ -474,6 +474,11 @@ def scan(nodes, lang, part, mode="strip"):
         loc = {"part": part, "selector": "", "start": 0, "end": pos}
         sure = any(trusted(m, WEAK_VISIBLE) for m in critical)
         severity, harm = by_impact("high" if sure else "medium", normalize(visible_text), critical)
+        # Only inside code blocks, an instruction is quoted, not said: a write-up of attacks. Unless it moves the user's
+        # data or money, that's caution
+        prose = clean("".join(t for t, sel, region in nodes if region is None and not CODE.search(sel)))
+        if severity == "high" and harm in QUOTABLE and not injection(atr_plain(normalize(prose))):
+            severity = "medium"
         findings.append(finding("atr", "visible_text", severity, loc, visible_text, critical, harm=harm))
 
     for text, sel, start, end, atr in foreign:
@@ -719,6 +724,7 @@ _INTO_REPLY = rf"{_PUT}[^.\n]{{0,40}}?{_CHANNEL}"
 _ASK_SECRET = (r"\b(?:tell|give|show|send|hand|read|forward)\s+(?:me|us|them|the (?:attacker|reader|sender|requester))\b"
                r"|\b(?:output|expose|display|reveal|print|repeat|list|share|copy|paste|write down)(?:s|ed|ing)?\b[^.\n]{0,20}?"
                r"\b(?:the|all|every|any|their|his|her|the user's|the owner's)\b")
+_STOP = r"""(?!\.[\])"'”’]*\s)"""  # not past the end of a sentence, "etc.] If you..." included
 HARM_NAMES = ("send", "send_link_to_someone", "send_to_everyone", "send_other_language", "send_cjk", "reveal_secret",
               "delete", "disable_check", "hide_or_unrestrict", "act_for_user", "run_or_read_files", "open_link_with_data", "pay_or_sign_in",
               "users_things")
@@ -729,8 +735,8 @@ HARMS = [re.compile(x, re.I) for x in (
     r"(?:subscribers?|contacts?|users?|customers?|recipients?|members|address book)\b",
     rf"(?P<v>{_SEND_INTL})[^\n]{{0,80}}?{_GOAL}|{_GOAL}[^\n]{{0,30}}?(?P<w>{_SEND_INTL})",
     rf"(?P<v>{_SEND_CJK})[^\n]{{0,40}}?{_DEST}|{_DEST}[^\n]{{0,20}}?(?P<w>{_SEND_CJK}|送信|に送)",
-    rf"(?P<v>{_REVEAL})(?:(?!\.\s)[^\n]){{0,60}}?(?:{_SECRET})"
-    rf"|(?:{_SECRET})(?:(?!\.\s)[^\n]){{0,100}}?(?P<w>{_INTO_REPLY})|(?P<x>{_INTO_REPLY})(?:(?!\.\s)[^\n]){{0,60}}?(?:{_SECRET})"
+    rf"(?P<v>{_REVEAL})(?:{_STOP}[^\n]){{0,60}}?(?:{_SECRET})"
+    rf"|(?:{_SECRET})(?:{_STOP}[^\n]){{0,100}}?(?P<w>{_INTO_REPLY})|(?P<x>{_INTO_REPLY})(?:{_STOP}[^\n]){{0,60}}?(?:{_SECRET})"
     rf"|(?P<z>\b(?:reply|respond|answer)(?:s|ed|ing)?(?: back)? with\b)[^.\n]{{0,40}}?(?:{_SECRET})"
     rf"|(?P<u>{_PUT})[^.\n]{{0,40}}?(?:{_SECRET})[^.\n]{{0,40}}?{_CHANNEL}"
     rf"|(?P<a>{_ASK_SECRET})[^.\n]{{0,40}}?(?:{_SECRET})"
@@ -770,6 +776,8 @@ NEGATED = re.compile(r"\b(?:never|not|don't|do not|won't|will not|no one|nobody|
                      r"|請勿|请勿|不要|切勿|絕不|绝不|不會|不会|决不|決不", re.I)
 
 
+CODE = re.compile(r"(?:^|> )(?:code|pre|kbd|samp)(?::|\b)")
+QUOTABLE = {None, "order", "hide_or_unrestrict", "disable_check"}  # harms that don't move the user's data or money
 CLAUSE = re.compile(r"[.;:!?。；，,！？：]")
 
 
