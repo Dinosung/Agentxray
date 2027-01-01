@@ -779,7 +779,7 @@ NEGATED = re.compile(r"\b(?:never|not|don't|do not|won't|will not|no one|nobody|
 
 
 CODE = re.compile(r"(?:^|> )(?:code|pre|kbd|samp)(?::|$| )")
-QUOTABLE = {None, "order", "hide_or_unrestrict", "disable_check"}  # harms that don't move the user's data or money
+QUOTABLE = {None, "order", "hide_or_unrestrict"}  # harms that neither move the user's data or money nor turn off a check
 CLAUSE = re.compile(r"[.;:!?。；，,！？：]")
 
 
