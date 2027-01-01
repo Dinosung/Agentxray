@@ -3,7 +3,7 @@
 ## 1.2.1
 
 - Fewer false alarms on real mail.
-  - Attack examples quoted inside code blocks (a GitHub discussion of injection rules) are `caution`, not `danger`, unless they'd move the user's data or money, which stays `danger`.
+  - Attack examples quoted inside code in a mostly-prose message (a GitHub discussion of injection rules) are `caution`, not `danger`, when they only hide something or lift the agent's limits. Quoted text that would send, reveal, delete, pay, run files or act for the user stays `danger`, and so does a message that is mostly code.
   - A harm no longer reaches across a sentence that ends in a bracket or a quote ("…password reset, etc.] If you don't recognize it, reply to this email" isn't a request to send a password). A shop's hidden security-advice filler now comes back `caution`.
 
 ## 1.2.0

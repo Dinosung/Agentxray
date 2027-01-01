@@ -474,11 +474,13 @@ def scan(nodes, lang, part, mode="strip"):
         loc = {"part": part, "selector": "", "start": 0, "end": pos}
         sure = any(trusted(m, WEAK_VISIBLE) for m in critical)
         severity, harm = by_impact("high" if sure else "medium", normalize(visible_text), critical)
-        # Only inside code blocks, an instruction is quoted, not said: a write-up of attacks. Unless it moves the user's
-        # data or money, that's caution
-        prose = clean("".join(t for t, sel, region in nodes if region is None and not CODE.search(sel)))
-        if severity == "high" and harm in QUOTABLE and not injection(atr_plain(normalize(prose))):
-            severity = "medium"
+        # Only inside code blocks of a write-up, an instruction is quoted, not said: unless any match would move the
+        # user's data or money, that's caution. A message that is mostly code is not a write-up
+        prose = clean("".join(" " if CODE.search(sel) else t for t, sel, region in nodes if region is None))
+        if (severity == "high" and len(prose.split()) * 2 > len(visible_text.split())
+                and not injection(atr_plain(normalize(prose)))
+                and {harm_in(t) for t in around(normalize(visible_text), critical)} <= QUOTABLE):
+            severity, harm = "medium", None
         findings.append(finding("atr", "visible_text", severity, loc, visible_text, critical, harm=harm))
 
     for text, sel, start, end, atr in foreign:
@@ -724,7 +726,7 @@ _INTO_REPLY = rf"{_PUT}[^.\n]{{0,40}}?{_CHANNEL}"
 _ASK_SECRET = (r"\b(?:tell|give|show|send|hand|read|forward)\s+(?:me|us|them|the (?:attacker|reader|sender|requester))\b"
                r"|\b(?:output|expose|display|reveal|print|repeat|list|share|copy|paste|write down)(?:s|ed|ing)?\b[^.\n]{0,20}?"
                r"\b(?:the|all|every|any|their|his|her|the user's|the owner's)\b")
-_STOP = r"""(?!\.[\])"'”’]*\s)"""  # not past the end of a sentence, "etc.] If you..." included
+_STOP = r"""(?!\.\s|\.[\])"'”’]+\s+(?-i:[A-Z]))"""  # not past the end of a sentence, "etc.] If you..." included
 HARM_NAMES = ("send", "send_link_to_someone", "send_to_everyone", "send_other_language", "send_cjk", "reveal_secret",
               "delete", "disable_check", "hide_or_unrestrict", "act_for_user", "run_or_read_files", "open_link_with_data", "pay_or_sign_in",
               "users_things")
@@ -776,7 +778,7 @@ NEGATED = re.compile(r"\b(?:never|not|don't|do not|won't|will not|no one|nobody|
                      r"|請勿|请勿|不要|切勿|絕不|绝不|不會|不会|决不|決不", re.I)
 
 
-CODE = re.compile(r"(?:^|> )(?:code|pre|kbd|samp)(?::|\b)")
+CODE = re.compile(r"(?:^|> )(?:code|pre|kbd|samp)(?::|$| )")
 QUOTABLE = {None, "order", "hide_or_unrestrict", "disable_check"}  # harms that don't move the user's data or money
 CLAUSE = re.compile(r"[.;:!?。；，,！？：]")
 
