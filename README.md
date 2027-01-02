@@ -2,14 +2,14 @@
 
 **An X-ray for your AI assistant's inbox.** Agentxray spots hidden instructions and phishing in emails before your AI assistant acts on them.
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/Dinosung/Agentxray/blob/main/LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
 [![Version 1.2.2](https://img.shields.io/badge/version-1.2.2-green.svg)](https://github.com/Dinosung/Agentxray/releases)
 [![Open source](https://img.shields.io/badge/open%20source-yes-brightgreen.svg)](https://github.com/Dinosung/Agentxray)
 [![No server needed](https://img.shields.io/badge/runs-locally-lightgrey.svg)](#privacy)
 [![M8ven Score](https://m8ven.ai/badge/mcp/dinosung-agentxray-z2kk3p?v=7fc1add46b11ff715bda8a20ecbf4e14)](https://m8ven.ai/mcp/dinosung-agentxray-z2kk3p?s=readme)
 
-English | [中文（繁體／简体）](README.zh-TW.md)
+English | [中文（繁體／简体）](https://github.com/Dinosung/Agentxray/blob/main/README.zh-TW.md)
 
 ## Why
 
@@ -93,11 +93,11 @@ The report has counts, check ids and rule ids only: no text, subjects, senders o
 
 ## Contributing
 
-Found a scam it missed, or a false alarm? [Open an issue](https://github.com/Dinosung/Agentxray/issues/new/choose). Want to add a scam pattern, a brand or a language? See [CONTRIBUTING.md](CONTRIBUTING.md). Security folks very welcome.
+Found a scam it missed, or a false alarm? [Open an issue](https://github.com/Dinosung/Agentxray/issues/new/choose). Want to add a scam pattern, a brand or a language? See [CONTRIBUTING.md](https://github.com/Dinosung/Agentxray/blob/main/CONTRIBUTING.md). Security folks very welcome.
 
 ## For developers
 
-Agentxray is also a Python library, a command-line tool, an MCP server, an Agent Skill and a mailbox filter. It checks web pages and outgoing messages too. See the [full reference](docs/reference.md).
+Agentxray is also a Python library, a command-line tool, an MCP server, an Agent Skill and a mailbox filter. It checks web pages and outgoing messages too. See the [full reference](https://github.com/Dinosung/Agentxray/blob/main/docs/reference.md).
 
 ```
 pip install "git+https://github.com/Dinosung/Agentxray"
@@ -108,4 +108,4 @@ It's built on [ATR](https://github.com/Agent-Threat-Rule/agent-threat-rules) (Ag
 
 ## License
 
-[MIT](LICENSE). Free to use, change and share.
+[MIT](https://github.com/Dinosung/Agentxray/blob/main/LICENSE). Free to use, change and share.
