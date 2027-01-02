@@ -84,8 +84,9 @@ OLE_MACROS = re.compile(rb"(?i:_\0V\0B\0A\0_\0P\0R\0O\0J\0E\0C\0T\0)\0\0.{38}\x1
 RELS = 4 * 1024 * 1024  # bytes read of a list of what a part of an Office file refers to
 FETCHED = ("/attachedtemplate", "/oleobject", "/frame")  # what Office gets by itself when the document is opened
 # An address on another computer. One of this computer has a drive, no host, or three slashes: file:///Users/kim/a.dotm
-REMOTE = re.compile(r"\s*(?:mhtml:\s*)*(?:(?:https?|ftp):[\\/]*|(?:file:)?(?:[\\/]{4,}|[\\/]{2})(?:[?.][\\/]UNC[\\/])?)"
+REMOTE = re.compile(r"\s*(?:mhtml:\s*)*(?:(https?|ftp):[\\/]*|(?:file:)?(?:[\\/]{4,}|[\\/]{2})(?:[?.][\\/]UNC[\\/])?)"
                     r"(?!localhost(?:[:\\/]|$)|[?.][\\/]|[a-z][:|])([^\\/?#!]+)", re.I)
+DAV = re.compile(r"[^\\/]*(?:@(?:ssl|\d+)(?![^\\/])|[\\/]+DavWWWRoot(?![^\\/]))", re.I)  # a website, opened like a shared folder
 LINK_SIZE = 64 * 1024  # a shortcut is a few kilobytes
 SCAN = 16 * 1024 * 1024  # bytes of a program read for its imports and version strings
 HEAD = 4096  # bytes read from the start of a file or member
@@ -373,15 +374,16 @@ def inflate(data, at, budget):
 
 
 def remote_targets(data):
-    """Where a document gets a template or an object from as soon as it's opened, from a list of what it refers to."""
+    """Where a document gets a template or an object from as soon as it's opened, from a list of what it refers to:
+    (host, whether it's a website and not a shared folder, as companies keep their templates in)."""
     try:
         root = etree.fromstring(data, etree.XMLParser(recover=True, resolve_entities=False, no_network=True))
     except etree.XMLSyntaxError:  # empty
         return
     for el in root.iter("{*}Relationship") if root is not None else ():
         if el.get("TargetMode") == "External" and (el.get("Type") or "").lower().endswith(FETCHED):
-            if m := REMOTE.match(unquote(el.get("Target") or "")):
-                yield m[1]
+            if m := REMOTE.match(target := unquote(el.get("Target") or "")):
+                yield m[2], bool(m[1] or DAV.match(target, m.start(2)))
 
 
 def inspect_shortcut(link, label, part, findings):
@@ -474,8 +476,8 @@ def listing(source, part, findings, depth, budget):
                     add(findings, "nested_archive", "medium", member, info.filename)  # too deep, big or locked to list
                 fetch = (lambda size, info=info: read(z, info, size, budget)) if not locked and n < MEMBERS else None
                 if kind == "rels" and fetch:
-                    for where in remote_targets(fetch(RELS)):
-                        add(findings, "remote_template", "high", member, where)
+                    for where, web in remote_targets(fetch(RELS)):
+                        add(findings, *(("remote_template", "high") if web else ("shared_template", "medium")), member, where)
                 look(info.filename, head, inner, member, findings, depth + 1, project, budget, fetch)
         return True
     except (zipfile.BadZipFile, zipfile.LargeZipFile, NotImplementedError, RuntimeError, OSError, EOFError,

@@ -641,13 +641,13 @@ def test_an_old_office_file_without_macros_stays_ok(name, data):
     ("https://files.example.com/a.dotm", "files.example.com"),
     ("HTTP:\\\\files.example.com\\a.dotm", "files.example.com"),
     ("https://example.com@192.0.2.7:8080/a.dotm", "192.0.2.7"),
-    ("\\\\fileserver\\share\\a.dotm", "fileserver"),
-    ("//192.0.2.7/share/a.dotm", "192.0.2.7"),
+    ("http:%5C%5Cfiles.example.com%5Ca.dotm", "files.example.com"),
+    ("ftp://files.example.com/a.dotm", "files.example.com"),
+    ("mhtml:ftp:%5C%5Cfiles.example.com%5Ca.html", "files.example.com"),
+    # a website that Windows opens like a shared folder
     ("\\\\files.example.com@SSL\\DavWWWRoot\\a.dotm", "files.example.com"),
-    ("\\\\?\\UNC\\fileserver\\share\\a.dotm", "fileserver"),
-    ("file://fileserver/share/a.dotm", "fileserver"),
-    ("file:///\\\\fileserver\\share\\a.dotm", "fileserver"),
-    ("file:///%5C%5Cfileserver%5Cshare%5Ca.dotm", "fileserver"),
+    ("\\\\files.example.com@8080\\share\\a.dotm", "files.example.com"),
+    ("file://files.example.com/DavWWWRoot/a.dotm", "files.example.com"),
     (" mhtml:https://files.example.com/a.html!x-usc:https://files.example.com/a.html", "files.example.com"),
 ])
 @pytest.mark.parametrize("kind", ["attachedTemplate", "oleObject", "frame"])
@@ -655,6 +655,30 @@ def test_a_document_that_fetches_a_template_or_an_object_is_danger(target, where
     r = inspect_file("letter.docx", docx(rels(target, kind)))
     assert r.verdict == "quarantine" and ids(r) == {"file.remote_template": "high"}
     assert where in r.findings[0]["excerpt"]
+
+
+@pytest.mark.parametrize("target, where", [
+    ("\\\\fileserver\\share\\a.dotm", "fileserver"),
+    ("\\\\files.corp.example.com\\DavWWWRoots\\a.dotm", "files.corp.example.com"),
+    ("//192.0.2.7/share/a.dotm", "192.0.2.7"),
+    ("\\\\?\\UNC\\fileserver\\share\\a.dotm", "fileserver"),
+    ("file://fileserver/share/a.dotm", "fileserver"),
+    ("file:///\\\\fileserver\\share\\a.dotm", "fileserver"),
+    ("file:///%5C%5Cfileserver%5Cshare%5Ca.dotm", "fileserver"),
+    ("mhtml:file://fileserver/share/a.html", "fileserver"),
+])
+@pytest.mark.parametrize("kind", ["attachedTemplate", "oleObject", "frame"])
+def test_a_document_with_a_template_or_an_object_in_a_shared_folder_is_caution(target, where, kind):
+    r = inspect_file("letter.docx", docx(rels(target, kind)))
+    assert ids(r) == {"file.shared_template": "medium"}
+    assert where in r.findings[0]["excerpt"]
+
+
+def test_a_letter_with_the_template_of_a_company_is_caution(tmp_path):
+    letter = tmp_path / "offer.docx"
+    letter.write_bytes(docx(rels("file:///\\\\fileserver\\Templates\\Company%20letter.dotm")))
+    out, _ = call({"path": str(letter)})
+    assert out["verdict"] == "caution" and "fileserver" in " ".join(out["advice"])
 
 
 def test_a_remote_template_is_found_however_its_list_is_written():
