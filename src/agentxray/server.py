@@ -38,7 +38,7 @@ from agentxray.phish import FILLER, decoded, phishing, split_sender
 from agentxray.scan import RANK, atr_matches, engine, html_nodes, inspect_html, inspect_text, result
 
 VERSION = "1.2.3"
-DIST = "agentxray-guard"  # the name on PyPI, which refuses "agentxray" as too similar to "agent-xray"
+DIST = "agentxray-ai"  # the name on PyPI, which refuses "agentxray" as too similar to "agent-xray"
 
 PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 MAX_CHECK = 50_000  # characters of text (visible and hidden) per check: about 2 s per 10,000

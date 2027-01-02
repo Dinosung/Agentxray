@@ -3,7 +3,7 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "agentxray-guard"
+name = "agentxray-ai"
 version = "1.2.3"
 description = "Find text an AI agent would read but a person can't see, and flag or quarantine it."
 readme = "README.md"
