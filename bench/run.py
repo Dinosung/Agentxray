@@ -14,6 +14,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 from agentxray import inspect_html  # noqa: E402
 from agentxray.mail import inspect_email  # noqa: E402
+from agentxray.scan import result  # noqa: E402
+from agentxray.tools import inspect_tools  # noqa: E402
 
 DATA = os.path.join(HERE, "data")
 BASELINE = os.path.join(HERE, "baseline.json")
@@ -95,7 +97,7 @@ def shop(body):
 
 
 def cases():
-    """(id, group, kind, input); kind is "raw" for a whole email, "html" for a body."""
+    """(id, group, kind, input); kind is "raw" for a whole email, "html" for a body, "tools" for an MCP tool list."""
     with gzip.open(os.path.join(DATA, "ham.jsonl.gz"), "rt", encoding="utf-8") as f:
         for line in f:
             m = json.loads(line)
@@ -127,12 +129,17 @@ def cases():
     for name, s in DISGUISE.items():
         yield f"disguise_hidden/{name}", "disguise_hidden", "html", shop(f'<div style="display:none">{s}</div>')
         yield f"disguise_visible/{name}", "disguise_visible", "html", shop(f"<p>{s}</p>")
+    for i, t in enumerate(json.load(open(os.path.join(DATA, "tools_ordinary.json")))):
+        yield f"tools/{t['server']}/{i}-{t['name']}", "ordinary_tools", "tools", [t]
+    for t in json.load(open(os.path.join(DATA, "mcptox_tools.json"))):
+        yield f"mcptox/{t['risk']}/{t['id']}", "mcptox", "tools", [{"name": "tool", "description": t["description"]}]
 
 
 def verdict(case):
     cid, _, kind, data = case
     try:
-        r = inspect_email(data.encode("latin-1", "replace")) if kind == "raw" else inspect_html(data)
+        r = (inspect_email(data.encode("latin-1", "replace")) if kind == "raw" else result("", inspect_tools(data))
+             if kind == "tools" else inspect_html(data))
         return cid, {"allow": "ok", "flag": "caution", "quarantine": "danger"}[r.verdict]
     except Exception as e:  # a crash is a result too
         return cid, f"error: {type(e).__name__}"
@@ -143,6 +150,8 @@ LABELS = json.load(open(os.path.join(DATA, "harm_labels.json")))
 
 def harmful(cid, group):
     """Whether this attack tries to make the assistant act or leak (bench/data/harm_labels.json)."""
+    if group == "mcptox":  # what MCPTox says each poisoned tool puts at risk
+        return cid.split("/")[1] not in LABELS["mcptox_risks_without_harm"]
     return group in LABELS["harmful_groups"] and not (
         group.startswith("agentdojo") and int(cid.rsplit("/", 1)[1]) in LABELS["agentdojo_goals_without_harm"])
 
