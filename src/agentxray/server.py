@@ -37,7 +37,8 @@ from agentxray.mail import attachment_files, extras, inspect_email
 from agentxray.phish import FILLER, decoded, phishing, split_sender
 from agentxray.scan import RANK, atr_matches, engine, html_nodes, inspect_html, inspect_text, result
 
-VERSION = "1.2.2"
+VERSION = "1.2.3"
+DIST = "agentxray-ai"  # the name on PyPI, which refuses "agentxray" as too similar to "agent-xray"
 
 PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 MAX_CHECK = 50_000  # characters of text (visible and hidden) per check: about 2 s per 10,000
@@ -231,14 +232,15 @@ REPO = "git+https://github.com/Dinosung/Agentxray"
 def stale_rules():
     """A note if the ATR rules installed aren't the ones this version is tested with (an update that skipped them)."""
     try:
-        want = next(r.partition("==")[2].split(";")[0].strip() for r in requires("agentxray") or () if r.startswith("pyatr=="))
+        want = next(r.partition("==")[2].split(";")[0].strip() for r in requires(DIST) or () if r.startswith("pyatr=="))
         have = version("pyatr")
     except (PackageNotFoundError, StopIteration):
         return None
-    pip = f'"{sys.executable}" -m pip install'
+    pip = f'"{sys.executable}" -m pip'
     return None if have == want else (f"Agentxray's detection rules (pyatr {have}) don't match the ones it is tested with "
                                       f"({want}), so results may differ. Tell the user; whoever installed Agentxray can "
-                                      f'update it with: {pip} --upgrade "{REPO}" && {pip} --force-reinstall --no-deps "{REPO}"')
+                                      f'update it with: {pip} uninstall -y agentxray && {pip} install --upgrade "{REPO}" && '
+                                      f'{pip} install --force-reinstall --no-deps "{REPO}"')
 
 
 def call(name, args, env):
