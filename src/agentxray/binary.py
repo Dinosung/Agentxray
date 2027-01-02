@@ -4,9 +4,11 @@
 Formats: [MS-SHLLINK] for shortcuts, the PE/COFF specification and VS_VERSIONINFO for programs.
 """
 
+import math
 import ntpath
 import re
 import struct
+from collections import Counter
 
 LNK_HEADER = b"\x4c\0\0\0\x01\x14\x02\0\0\0\0\0\xc0\0\0\0\0\0\0\x46"  # header size and the shell link class ID
 SW_SHOWMINNOACTIVE = 7  # a shortcut that opens its window minimized, out of sight
@@ -25,6 +27,8 @@ REMOTE_CONTROL = re.compile(r"\b(?:anydesk|teamviewer|screenconnect|connectwise 
                             r"|向日葵", re.I)
 PACKERS = {"upx0", "upx1", "upx2", ".aspack", ".adata", ".themida", ".winlice", ".vmp0", ".vmp1", ".mpress1",
            ".mpress2", ".enigma1", ".enigma2", ".petite", ".nsp0", ".nsp1", "pec2", ".perplex", ".yp", ".boom"}
+RUNS, COUNTED = 0x20000000, 4 * 1024 * 1024  # a section Windows runs code from; bytes counted for entropy per program
+SCRAMBLED = 7.2  # bits per byte: ordinary code stays under 6.9, packed or encrypted code looks like noise, near 8
 INJECT = {"virtualallocex", "writeprocessmemory", "createremotethread", "ntunmapviewofsection", "zwunmapviewofsection",
           "queueuserapc", "setthreadcontext", "ntwritevirtualmemory", "rtlcreateuserthread"}
 DOWNLOAD = {"urldownloadtofilea", "urldownloadtofilew", "internetopenurla", "internetopenurlw", "winhttpopen",
@@ -180,17 +184,33 @@ def program_facts(data):
         dirs = opt + (112 if wide else 96)
         ndirs = struct.unpack_from("<I", data, dirs - 4)[0]
         directory = [struct.unpack_from("<II", data, dirs + 8 * i) for i in range(min(ndirs, 16))]
-        sections = []
+        sections, traits = [], []
         for i in range(min(count, 96)):
             s = opt + optional_size + 40 * i
             vsize, rva, raw_size, raw_at = struct.unpack_from("<IIII", data, s + 8)
             sections.append((data[s:s + 8].rstrip(b"\0").decode("latin-1").lower(), rva, max(vsize, raw_size),
                              raw_at, raw_size))
+            traits.append(struct.unpack_from("<I", data, s + 36)[0])
     except (struct.error, IndexError):
         return None
     return {"packers": sorted({n for n, *_ in sections} & PACKERS),
             "imports": imports(data, directory, sections, wide), "version": version_strings(data),
-            "contacts": contact_strings(data)}
+            "contacts": contact_strings(data), "managed": len(directory) > 14 and directory[14][0] > 0,
+            "entropy": [(name, bits, bool(t & RUNS))
+                        for (name, *_), bits, t in zip(sections, entropies(data, sections), traits)]}
+
+
+def entropies(data, sections):
+    """Bits per byte (0-8) of each section, from bytes spread evenly over all of it."""
+    spans = [(at, max(0, min(at + size, len(data)) - at)) for *_, at, size in sections]
+    # Sections can overlap, so what's counted is bounded by the file too. An odd step doesn't fall in with UTF-16.
+    step = -(-sum(size for _, size in spans) // max(1, min(COUNTED, len(data)))) | 1
+    out = []
+    for at, size in spans:
+        counts = Counter(data[at:at + size:step])
+        total = counts.total()
+        out.append(sum(n / total * math.log2(total / n) for n in counts.values()))
+    return out
 
 
 def _valid_ip_port(text):

@@ -42,8 +42,10 @@ def version_block(strings):
     return struct.pack("<H", len(whole)) + whole[2:]
 
 
-def pe(imports=(), section_names=(".text", ".rdata"), version=None, signed=False, overlay=0, wide=True, dll=False):
-    """A Windows program: DOS header, PE header, sections, an import table and optional version strings."""
+def pe(imports=(), section_names=(".text", ".rdata"), version=None, signed=False, overlay=0, wide=True, dll=False,
+       contents={}, managed=False):
+    """A Windows program: DOS header, PE header, sections, an import table and optional version strings.
+    contents holds the bytes of sections by name; the first section is the one with the code."""
     file_align = 0x200
     names = list(section_names)
     rdata_index = 1 if len(names) > 1 else 0
@@ -82,7 +84,7 @@ def pe(imports=(), section_names=(".text", ".rdata"), version=None, signed=False
     rdata = descriptors + lookups + hints + dll_names + (b"\0\0" + version_block(version) if version else b"")
     sections = []
     for n, name in enumerate(names):
-        content = rdata if n == rdata_index else b"\0" * 16
+        content = rdata if n == rdata_index else contents.get(name, b"\0" * 16)
         raw = content + b"\0" * (-len(content) % file_align or (file_align if not content else 0))
         sections.append((name, 0x1000 * (n + 1), raw))
     opt_size = 240 if wide else 224
@@ -91,10 +93,12 @@ def pe(imports=(), section_names=(".text", ".rdata"), version=None, signed=False
     raw_at = -(-headers_end // file_align) * file_align
     table, data, cursor = b"", b"", raw_at
     for name, srva, raw in sections:
-        table += name.encode()[:8].ljust(8, b"\0") + struct.pack("<IIII", len(raw), srva, len(raw), cursor) + b"\0" * 16
+        table += name.encode("latin-1")[:8].ljust(8, b"\0") + struct.pack("<IIII", len(raw), srva, len(raw), cursor)
+        table += b"\0" * 12 + struct.pack("<I", 0x60000020 if srva == 0x1000 else 0x40000040)
         data += raw
         cursor += len(raw)
     dirs = [(0, 0)] * 16
+    dirs[14] = (0x1000, 72) if managed else (0, 0)
     dirs[1] = (rva, desc_size) if imports else (0, 0)
     end = cursor + overlay
     cert = b"\0" * 64 if signed else b""
