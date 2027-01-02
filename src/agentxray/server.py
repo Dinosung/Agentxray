@@ -626,6 +626,11 @@ FILE = {
     "nested_archive": "This archive holds another archive or disk image ({name}) that can't be looked inside.",
     "padded": "A file in this archive is inflated to a huge size, a trick to get past virus scanners.",
     "macros": "This Office document carries macros, code that runs if editing is enabled.",
+    "remote_template": "An Office document here fetches a template or an object from a website ({name}) as soon as it's "
+                       "opened. That can bring in macros the file itself doesn't show.",
+    "shared_template": "An Office document here fetches a template or an object from a shared folder ({name}) as soon as "
+                       "it's opened. Companies keep their templates like that, but it can also bring in macros the file "
+                       "itself doesn't show.",
     "fake_sign_in": "A web page here asks for a password and sends it to another site ({name}). Fake sign-in pages are "
                     "sent as files like this: don't enter anything in it.",
     "unpacks_page": "{name} is a scrambled web page that writes itself when opened, which hides a fake sign-in page from "

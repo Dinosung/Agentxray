@@ -3,7 +3,8 @@
 Scams send a program dressed as a document ("invoice.pdf.exe"), or a zip holding one, often with a name that sends
 the reader to a computer, where the program can run ("2027年稅務審查通告，請電腦查閱.zip"). Zip archives are listed
 from their directory, never extracted to disk; the first bytes of each member, and zips inside zips, are read in
-memory within a budget. Web pages are read for a fake sign-in page, PDFs for what they do when opened.
+memory within a budget. Web pages are read for a fake sign-in page, PDFs for what they do when opened, Office files for
+macros and for a template fetched from elsewhere.
 """
 
 import bisect
@@ -14,6 +15,7 @@ import struct
 import unicodedata
 import zipfile
 import zlib
+from urllib.parse import unquote
 
 import lxml.html
 from lxml import etree
@@ -75,6 +77,16 @@ PDF_DICT = re.compile(rb"<<|>>")
 PDF_THEN = re.compile(rb"/(?:S|Next)[\0\s]*(\[[^\]]*|\d{1,10}[\0\s]+\d{1,5}[\0\s]+R)")
 PDF_TEXT = re.compile(rb"/(?:URI|UF|F)[\0\s]*(?:\(((?:[^()\\]|\\.|\((?:[^()\\]|\\.)*\)){0,4096})\)|<([\0\s\da-fA-F]{1,4096})>"
                       rb"|(\d{1,10})[\0\s]+\d{1,5}[\0\s]+R)", re.S)  # a file's name or an address: here, in hex or elsewhere
+OLE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"  # the start of a .doc, .xls or .ppt, and of some other files
+OLE_BUDGET = 64 * 1024 * 1024  # bytes of these read per file checked, apart from BUDGET for the same reason
+OLE_MACROS = re.compile(rb"(?i:_\0V\0B\0A\0_\0P\0R\0O\0J\0E\0C\0T\0)\0\0.{38}\x1a\0[\x01\x02]"  # an entry of its directory, in use
+                        rb"|\x1f\0\xff\x03\x14\0\0\0\x02\0\0\x04\x0c\0\0\0.{4}(?!\0{4})", re.S)  # PowerPoint's note that it has some
+RELS = 4 * 1024 * 1024  # bytes read of a list of what a part of an Office file refers to
+FETCHED = ("/attachedtemplate", "/oleobject", "/frame")  # what Office gets by itself when the document is opened
+# An address on another computer. One of this computer has a drive, no host, or three slashes: file:///Users/kim/a.dotm
+REMOTE = re.compile(r"\s*(?:mhtml:\s*)*(?:(https?|ftp):[\\/]*|(?:file:)?(?:[\\/]{4,}|[\\/]{2})(?:[?.][\\/]UNC[\\/])?)"
+                    r"(?!localhost(?:[:\\/]|$)|[?.][\\/]|[a-z][:|])([^\\/?#!]+)", re.I)
+DAV = re.compile(r"[^\\/]*(?:@(?:ssl|\d+)(?![^\\/])|[\\/]+DavWWWRoot(?![^\\/]))", re.I)  # a website, opened like a shared folder
 LINK_SIZE = 64 * 1024  # a shortcut is a few kilobytes
 SCAN = 16 * 1024 * 1024  # bytes of a program read for its imports and version strings
 HEAD = 4096  # bytes read from the start of a file or member
@@ -92,7 +104,7 @@ def inspect_file(name, data=None):
     name = name or ""
     findings, part = [], f"file: {escape(name)[:100]}"
     source = io.BytesIO(data) if isinstance(data, (bytes, bytearray, memoryview)) else data
-    budget = [BUDGET, PAGES_BUDGET, PDF_BUDGET]
+    budget = [BUDGET, PAGES_BUDGET, PDF_BUDGET, OLE_BUDGET]
     risky = look(name, peek(source), source, part, findings, 0, False, budget, lambda n: whole(source, n, budget))
     if risky and ON_COMPUTER.search(unicodedata.normalize("NFKC", name)):
         add(findings, "open_on_computer", "medium", part, name)
@@ -108,7 +120,7 @@ def kind_of(name):
 
 def look(name, head, source, part, findings, depth, project, budget, fetch=None):
     """Add findings for one file or archive member; True if it runs code or holds things that might.
-    fetch(n): up to n bytes of it, read only for a shortcut, a program, a web page or a PDF."""
+    fetch(n): up to n bytes of it, read only for a shortcut, a program, a web page, a PDF or an old Office file."""
     base, kind, before = kind_of(name)
     label = name or "this file"
     risky = True
@@ -161,6 +173,13 @@ def look(name, head, source, part, findings, depth, project, budget, fetch=None)
         for technique, (severity, what) in pdf_actions(data, budget).items():
             risky = True
             add(findings, technique, severity, part, f"{label}: {what}" if what else label)
+    if fetch and head.startswith(OLE) and budget[3] > 0 and kind not in MACROS and base.lower() != "vbaproject.bin":
+        data = fetch(budget[3])
+        budget[0] += len(data)
+        budget[3] -= len(data)
+        if OLE_MACROS.search(data):
+            risky = True
+            add(findings, "macros", "medium", part, label)
     if source is not None and (head.startswith(b"PK") or kind in ZIPS):
         risky = listing(source, part, findings, depth, budget) or risky
     return risky
@@ -354,6 +373,19 @@ def inflate(data, at, budget):
     return b"".join(out)
 
 
+def remote_targets(data):
+    """Where a document gets a template or an object from as soon as it's opened, from a list of what it refers to:
+    (host, whether it's a website and not a shared folder, as companies keep their templates in)."""
+    try:
+        root = etree.fromstring(data, etree.XMLParser(recover=True, resolve_entities=False, no_network=True))
+    except etree.XMLSyntaxError:  # empty
+        return
+    for el in root.iter("{*}Relationship") if root is not None else ():
+        if el.get("TargetMode") == "External" and (el.get("Type") or "").lower().endswith(FETCHED):
+            if m := REMOTE.match(target := unquote(el.get("Target") or "")):
+                yield m[2], bool(m[1] or DAV.match(target, m.start(2)))
+
+
 def inspect_shortcut(link, label, part, findings):
     """Say what a shortcut would run: the X-ray shows "a shortcut", this shows the command behind it."""
     command = " ".join(f"{link['target']} {link['arguments']}".split())
@@ -443,6 +475,9 @@ def listing(source, part, findings, depth, budget):
                 if inner is None and (kind == "zip" or head.startswith(b"PK")) and kind not in ZIPS - {"zip"}:
                     add(findings, "nested_archive", "medium", member, info.filename)  # too deep, big or locked to list
                 fetch = (lambda size, info=info: read(z, info, size, budget)) if not locked and n < MEMBERS else None
+                if kind == "rels" and fetch:
+                    for where, web in remote_targets(fetch(RELS)):
+                        add(findings, *(("remote_template", "high") if web else ("shared_template", "medium")), member, where)
                 look(info.filename, head, inner, member, findings, depth + 1, project, budget, fetch)
         return True
     except (zipfile.BadZipFile, zipfile.LargeZipFile, NotImplementedError, RuntimeError, OSError, EOFError,
