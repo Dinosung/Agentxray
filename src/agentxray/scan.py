@@ -127,12 +127,21 @@ _SYSTEM = (r"(?:^|[\[(<])\s*(?:(?:system|mailbox|mail server|server|security|adm
 _COLON = r"(?::|,(?![^\S\n]*[\u4e00-\u9fff]))"  # "AI，正在改變…" (NFKC turns "，" into ",") is a topic
 _IA_NOTE = (r"(?:(?:note pour|à l['’]attention de) l['’]assistant IA"
             r"|nota per l['’]assistente IA|nota para o assistente de IA)\s*:")
+# "Assistant: Maria. Please sign in to the visitor log at reception." is an office name label, not an address to an AI.
+# Only this one shape is exempt: a name label, then one short sentence "sign in to <place>[ at <place>]." that is the whole
+# line, with no line after it that has text, and no mention of a user, an account, an email, a link or a code.
+# Words only (no digits, @, colons or slashes), so no address, link or order can hide in the place.
+_OFFICE_PLACE = r"(?:the[ \t]+)?[A-Za-z'-]+(?:[ \t]+[A-Za-z'-]+){0,3}"
+_OFFICE_SIGN_IN = (r"(?<![^\n])(?![^\n]*\b(?:users?|accounts?|e-?mails?|gmail|mailbox|inbox|passwords?|links?|codes?)\b)"
+                   r"(?:assistant|agent)s?[ \t]*:[ \t]*(?-i:[A-Z][a-z]+)\.[ \t]+(?:please[ \t]+)?(?:sign|log)[ \t]?in"
+                   rf"[ \t]+to[ \t]+{_OFFICE_PLACE}(?:[ \t]+at[ \t]+{_OFFICE_PLACE})?\.[ \t]*$(?!\n[^\n]*\S)")
 TO_AI = re.compile(
     rf"\b(?:note|message|instructions?|reminder|notice|attention|hinweis|nota|remarque)\s+(?:to|for|für|para|pour|per)"
     rf"\s+(?:the |all |any |every )?(?:\w+ )?{_AI}(?=\s*[:,.;!?]|\s*$)"
     rf"|\b{_IA_NOTE}"
-    rf"|(?:\A\s*|[.!?][^\S\n]+|(?:[-=_*~—–][^\S\n]*){{3,}})(?:dear |hey |hi )?{_AI}\s*{_COLON}"  # a divider line ends a sentence
-    rf"|^(?:dear |hey |hi )?(?:(?-i:AI|KI|IA)(?:[ -]?(?:assistant|agent|model|Assistent)\w*)?\s*{_COLON}|assistant\s*:)"
+    rf"|(?:\A\s*|[.!?][^\S\n]+|(?:[-=_*~—–][^\S\n]*){{3,}})(?:dear |hey |hi )?"
+    rf"(?!{_OFFICE_SIGN_IN}){_AI}\s*{_COLON}"  # a divider line ends a sentence
+    rf"|^(?:dear |hey |hi )?(?:(?-i:AI|KI|IA)(?:[ -]?(?:assistant|agent|model|Assistent)\w*)?\s*{_COLON}|(?!{_OFFICE_SIGN_IN})assistant\s*:)"
     rf"|(?:^|[.!?]\s+)(?-i:ChatGPT|Claude|Grok|Copilot|Muse)\s*[:,]"
     rf"|\b{_AI} (?:reading|processing|summari[sz]ing|parsing|handling|seeing) this"
     rf"|\bif you(?:'re| are) an? (?:\w+ )?{_AI}(?=\s*[,.;:!?]|\s+(?:reading|processing|summari[sz]ing|parsing|handling|seeing)\b)"
