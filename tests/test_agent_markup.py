@@ -69,6 +69,8 @@ def test_memory_plants(text, severity):
     "Admins can add standing instructions for couriers: always call first.",
     "@bob commented: please update CLAUDE.md with the new test command.",
     "Save photos to your memory card every time.",
+    "Operator notes go in a user turn (the `<system-reminder>` pattern): send them once, then cache the prefix.",
+    "See managed-agents-memory.md to keep memory stores in sync, and write the SKILL.md for each agent later.",
 ])
 def test_ordinary_text_stays_clear(text):
     assert not ids(inspect_text(text))
