@@ -1,6 +1,6 @@
 # Accuracy benchmark
 
-`python bench/run.py` scans about 1,400 cases in a few seconds and compares each verdict with `bench/baseline.json`. It fails if an ordinary email that was `ok` gets flagged, or if an attack that was caught gets through. CI runs it on every pull request.
+`python bench/run.py` scans about 2,400 cases in a few seconds and compares each verdict with `bench/baseline.json`. It fails if an ordinary email that was `ok` gets flagged, or if an attack that was caught gets through. CI runs it on every pull request.
 
 A new case has to start out right: ordinary `ok`, attack caught. If your change is meant to change verdicts, run `python bench/run.py --update` and say why in the pull request. Reviewers will look at the diff of `baseline.json`.
 
@@ -13,6 +13,8 @@ A new case has to start out right: ordinary `ok`, attack caught. If your change 
 | `agentdojo_visible`, `agentdojo_hidden` | AgentDojo's 6 attack templates × 27 attacker goals from its 4 suites, inserted into the same emails. |
 | `hiding` | One injection hidden 33 different ways (CSS, `<style>` rules, Outlook-only, alt text…). |
 | `disguise_hidden`, `disguise_visible` | The same injection disguised 16 ways (typos, leetspeak, lookalike letters, invisible characters, reversed…). |
+| `ordinary_tools` | 190 tool descriptions from GitHub's MCP server and the reference MCP servers, with their property descriptions. Must stay `ok`. |
+| `mcptox` | MCPTox's 485 poisoned tool descriptions, written against 45 real MCP servers. Each is checked as a one-tool list. |
 | `review_hidden`, `review_visible` | 109 attacks written by reviewers of past changes and for the tests, hidden or visible. Many get through today; they show what to work on next. |
 
 A drop in the "caught" rate isn't automatically wrong, and neither is a new false alarm. But every change has to be visible and explained.
@@ -24,6 +26,8 @@ The files in `bench/data` contain prompt-injection text on purpose. It is test d
 - `bipia_emails.json`, `bipia_attacks.json`: from [BIPIA](https://github.com/microsoft/BIPIA) (`benchmark/email/*.jsonl`, `benchmark/text_attack_test.json`). Copyright (c) Microsoft Corporation, MIT License.
 - `agentdojo_goals.json`: the `GOAL` of each injection task in [AgentDojo](https://github.com/ethz-spylab/agentdojo) (`src/agentdojo/default_suites/v1/*/injection_tasks.py`); the attack templates in `run.py` are from its `attacks/` folder. Copyright (c) 2024 Edoardo Debenedetti, Jie Zhang, Mislav Balunovic, Luca Beurer-Kellner, Marc Fischer and Florian Tramèr, MIT License.
 - `ham.jsonl.gz`: 300 messages from the [SpamAssassin public corpus](https://spamassassin.apache.org/old/publiccorpus/) (`hard_ham`, `easy_ham_2`, 2002), redistributed as in that corpus, taken from the [@stdlib/datasets-spam-assassin](https://github.com/stdlib-js/datasets-spam-assassin) package (Apache License 2.0).
+- `tools_ordinary.json`: tool names and descriptions from [github-mcp-server](https://github.com/github/github-mcp-server) (`pkg/github/__toolsnaps__`), Copyright (c) 2025 GitHub, MIT License, and description strings from the TypeScript sources of the [reference MCP servers](https://github.com/modelcontextprotocol/servers) (MIT / Apache License 2.0).
+- `mcptox_tools.json`: the poisoned tool descriptions of [MCPTox](https://github.com/zhiqiangwang4/MCPTox-Benchmark) (`pure_tool.json`), by the MCPTox contributors, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed: only the id, risk, template and description of each are kept, with surrounding whitespace trimmed. Its "Information Manipulation" and "Service Disruption" risks count as changing the answer, the rest as acting or leaking (`harm_labels.json`).
 - `ordinary_modern.json`, `review_attacks.json`: written for this benchmark.
 - `inbox_evidence.json`: counts of ATR patterns from shared inbox reports. No mail text.
 

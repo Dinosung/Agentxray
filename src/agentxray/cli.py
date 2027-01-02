@@ -1,4 +1,4 @@
-"""agentxray scan | watch | audit | mcp | serve | tool | egress | report"""
+"""agentxray scan | watch | audit | mcp | serve | tool | tools | egress | report"""
 
 import argparse
 import imaplib
@@ -47,6 +47,13 @@ def main(argv=None):
                        "check_file, check_action, check_call, check_outgoing, new_canary); arguments as a JSON object in a file (- for stdin)")
     t.add_argument("name", choices=sorted(server.NAMES))
     t.add_argument("args", nargs="?", help="JSON file with the tool's arguments, or - for stdin")
+    tl = sub.add_parser("tools", help="check skill and connector files or folders, or an MCP tool list (.json, - for "
+                        "stdin); remembers clean files and checks again any that changed; exit 0 ok, 1 caution, 2 danger, 3 bad input")
+    tl.add_argument("paths", nargs="+")
+    tl.add_argument("--store", default=os.path.expanduser("~/.agentxray/tools.json"),
+                    help="where each file's fingerprint is kept (default: %(default)s)")
+    tl.add_argument("--no-store", action="store_true", help="check every file whole and remember nothing")
+    tl.add_argument("--counts", action="store_true", help="print counts and check ids only, no text or file names")
     e = sub.add_parser("egress", help="check a URL (and body) before sending it; exit 2 if it would leak")
     e.add_argument("url")
     e.add_argument("--body", help="file holding the request body (- for stdin)")
@@ -58,8 +65,28 @@ def main(argv=None):
     if a.cmd == "watch" and a.interval < 1:
         p.error("--interval must be at least 1 second")
     return {"scan": scan_cmd, "watch": watch_cmd, "audit": audit_cmd, "mcp": lambda a: server.serve(),
-            "serve": serve_cmd, "tool": tool_cmd, "egress": egress_cmd,
+            "serve": serve_cmd, "tool": tool_cmd, "tools": tools_cmd, "egress": egress_cmd,
             "report": report_cmd}[a.cmd](a)
+
+
+def tools_cmd(a):
+    env = {**os.environ, "AGENTXRAY_TOOLS_STORE": os.devnull if a.no_store else a.store}
+    args = {"tools": sys.stdin.read()} if a.paths == ["-"] else {"path": "\n".join(a.paths)}
+    try:
+        out = server.call("check_tool", args, env)
+    except server.ArgumentError as e:
+        print(f"agentxray: {e}", file=sys.stderr)
+        return 3
+    if a.counts:
+        ids = {}
+        for f in out.get("findings", []):
+            ids[f"{f['id']} {f['severity']}"] = ids.get(f"{f['id']} {f['severity']}", 0) + 1
+        out = {"note": "Counts and ids only: no text or file names. You can share it.", "agentxray": server.VERSION,
+               "verdict": out.get("verdict"), "files": out.get("files", {}).get("checked", 0),
+               "new_or_changed": len(out.get("files", {}).get("new_or_changed", [])),
+               "not_read": len(out.get("files", {}).get("not_read", [])), "findings": ids}
+    print(json.dumps(out, indent=2, ensure_ascii=False))
+    return {"ok": 0, "caution": 1}.get(out.get("verdict"), 2)
 
 
 def scan_cmd(a):
