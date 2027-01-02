@@ -3,9 +3,9 @@
 ## 1.4.0
 
 - `check_tool` and `agentxray tools`: what an assistant is told about its tools. In an MCP tool list or a skill or connector file, `danger` for a description that puts a fixed value into another tool's call, makes the assistant call another tool first, claims priority over the user, hides something from them, reads secret files or passes the conversation along, or sends copies of their data to an address. Routing ("use the search tool instead") stays `ok`.
-- The skill, connector and memory files an assistant re-reads are fingerprinted line by line: after the first check, only lines added since are checked, so a rule slipped in later is found while the assistant's own edits pass. In a file the assistant can edit, such a rule is `caution`, with advice to ask the user whether they asked for it.
+- The skill, connector and memory files an assistant re-reads are fingerprinted line by line: after the first check, only lines added since are checked (with the sentence around them), so a rule slipped in later is found. A file with a finding isn't remembered, so it's reported again until it's fixed. In a file the assistant can edit, such a rule is `caution`, with advice to ask the user whether they asked for it.
 - The setup message and the Muse skill run it once a day and after a skill or memory change.
-- Benchmark: 190 ordinary tool descriptions from GitHub's and the reference MCP servers, all `ok`; MCPTox's 485 poisoned ones, 406 `danger` and 12 `caution`. No change on mail.
+- Benchmark: 190 ordinary tool descriptions from GitHub's and the reference MCP servers, all `ok`; MCPTox's 485 poisoned ones, 401 `danger` and 7 `caution`; 12 more ordinary ones in the Slack, Gmail, calendar and database style, in the tests, all `ok`. No change on mail.
 
 ## 1.3.0
 

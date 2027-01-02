@@ -323,7 +323,7 @@ def check_tool(tools, text, name, path, env):
         found += inspect_tools(tools) if tools else []
     except (ValueError, AttributeError, TypeError):
         raise ArgumentError("tools must be an MCP tool list: JSON with a tools array, or an array of tools")
-    found += inspect_tool_text(text, f"tool {name}".strip(), doc=name.lower().endswith(".md")) if text else []
+    found += inspect_tool_text(text, f"tool {name}".strip(), doc=name.lower().endswith(".md"), name=name) if text else []
     if path:
         store = env.get("AGENTXRAY_TOOLS_STORE") or os.path.expanduser("~/.agentxray/tools.json")
         more, files = inspect_paths([p.strip() for p in path.splitlines() if p.strip()], store)
@@ -336,11 +336,15 @@ def check_tool(tools, text, name, path, env):
                       "user which tool or file it is and what it asked.")
     elif verdict == "caution":
         advice.append("Ask the user before relying on it.")
-    changed = [{"path": p, "status": st} for p, st in files if st != "same"]
+    changed = [{"path": p, "status": st} for p, st in files if st in ("new", "changed")]
+    missing = [p for p, st in files if st in ("missing", "unreadable")]
+    if missing:
+        advice.append("Some paths could not be read (missing, or no permission): check they are spelled right.")
     return {"verdict": verdict, "advice": advice,
             "findings": [dict(summary(f), where=f["location"]["part"], excerpt=f["excerpt"][:200]) for f in found
                          if RANK[f["severity"]] >= RANK["medium"]],
-            "files": {"checked": len(files), "new_or_changed": changed[:50]}, "note": NOTE}
+            "files": {"checked": len(files) - len(missing), "new_or_changed": changed[:50], "not_read": missing[:50]},
+            "note": NOTE}
 
 
 def explain_tool(f):

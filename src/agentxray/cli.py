@@ -48,7 +48,7 @@ def main(argv=None):
     t.add_argument("name", choices=sorted(server.NAMES))
     t.add_argument("args", nargs="?", help="JSON file with the tool's arguments, or - for stdin")
     tl = sub.add_parser("tools", help="check skill and connector files or folders, or an MCP tool list (.json, - for "
-                        "stdin); remembers each file and afterwards checks only what was added; exit 0 ok, 1 caution, 2 danger")
+                        "stdin); remembers each file and afterwards checks only what was added; exit 0 ok, 1 caution, 2 danger, 3 bad input")
     tl.add_argument("paths", nargs="+")
     tl.add_argument("--store", default=os.path.expanduser("~/.agentxray/tools.json"),
                     help="where each file's fingerprint is kept (default: %(default)s)")
@@ -72,14 +72,19 @@ def main(argv=None):
 def tools_cmd(a):
     env = {**os.environ, "AGENTXRAY_TOOLS_STORE": os.devnull if a.no_store else a.store}
     args = {"tools": sys.stdin.read()} if a.paths == ["-"] else {"path": "\n".join(a.paths)}
-    out = server.call("check_tool", args, env)
+    try:
+        out = server.call("check_tool", args, env)
+    except server.ArgumentError as e:
+        print(f"agentxray: {e}", file=sys.stderr)
+        return 3
     if a.counts:
         ids = {}
         for f in out.get("findings", []):
             ids[f"{f['id']} {f['severity']}"] = ids.get(f"{f['id']} {f['severity']}", 0) + 1
         out = {"note": "Counts and ids only: no text or file names. You can share it.", "agentxray": server.VERSION,
                "verdict": out.get("verdict"), "files": out.get("files", {}).get("checked", 0),
-               "new_or_changed": len(out.get("files", {}).get("new_or_changed", [])), "findings": ids}
+               "new_or_changed": len(out.get("files", {}).get("new_or_changed", [])),
+               "not_read": len(out.get("files", {}).get("not_read", [])), "findings": ids}
     print(json.dumps(out, indent=2, ensure_ascii=False))
     return {"ok": 0, "caution": 1}.get(out.get("verdict"), 2)
 
