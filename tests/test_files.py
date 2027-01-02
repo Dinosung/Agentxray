@@ -8,6 +8,7 @@ import io
 import json
 import urllib.parse
 import zipfile
+import zlib
 from email.message import EmailMessage
 
 import pytest
@@ -465,3 +466,116 @@ def test_a_sign_in_page_attached_to_an_email_is_danger():
     msg.add_attachment(M365, subtype="html", filename="invoice.html")
     out = check_email(raw=msg.as_bytes())
     assert out["verdict"] == "danger" and "login.example.net" in " ".join(out["advice"])
+
+
+# PDFs: what one does by itself when opened, and what it carries
+
+def pdf(*objects, catalog="", tail=b""):
+    """A PDF with these objects from number 4 on. A reader rebuilds the table of their places when it is missing."""
+    parts = [f"<< /Type /Catalog /Pages 2 0 R {catalog} >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] >>", *objects]
+    body = b"".join(b"%d 0 obj\n%s\nendobj\n" % (n, p if isinstance(p, bytes) else p.encode("latin-1"))
+                    for n, p in enumerate(parts, 1))
+    return b"%PDF-1.7\n" + body + tail + b"trailer << /Root 1 0 R >>\n%%EOF\n"
+
+
+def stream(head, data):
+    return b"<< %s /Length %d >> stream\n%s\nendstream" % (head.encode(), len(data), data)
+
+
+def packed(*objects, first=20, compress=zlib.compress, head="/Filter /FlateDecode"):
+    """A stream that holds objects, numbered from first on."""
+    places = [sum(len(o) + 1 for o in objects[:i]) for i in range(len(objects))]
+    index = " ".join(f"{first + i} {at}" for i, at in enumerate(places)) + " "
+    return stream(f"/Type /ObjStm /N {len(objects)} /First {len(index)} {head}",
+                  compress((index + " ".join(objects)).encode("latin-1")))
+
+
+LAUNCH = "<< /S /Launch /F (cmd.exe) >>"
+SCRIPT = "<< /S /JavaScript /JS (app.alert\\(1\\)) >>"
+VISIT = "<< /S /URI /URI (https://login.example.net/a) >>"
+INVOICE_EXE = ("<< /Type /Filespec /F (invoice.exe) /EF << /F 5 0 R >> >>", stream("/Type /EmbeddedFile", PROGRAM))
+
+
+@pytest.mark.parametrize("data, found", [
+    (pdf(LAUNCH, catalog="/OpenAction 4 0 R"), {"file.pdf_launch": "high"}),
+    (pdf("<< /Type /Action /S 5 0 R /Win << /F (cmd.exe) >> >>", "/Launch"), {"file.pdf_launch": "high"}),
+    (pdf(catalog="/OpenAction << /S /L#61unch /F 4 0 R >>"), {"file.pdf_launch": "high"}),
+    (pdf(packed(LAUNCH)), {"file.pdf_launch": "high"}),
+    (pdf(packed(LAUNCH, compress=bytes, head="")), {"file.pdf_launch": "high"}),
+    (pdf(packed(LAUNCH, compress=lambda b: zlib.compress(b)[:-4] + b"\0\0\0\0")), {"file.pdf_launch": "high"}),
+    (pdf("<< /T (a \\) >> stream (b) %) /S /Launch >>"), {"file.pdf_launch": "high"}),
+    (pdf(*INVOICE_EXE), {"file.pdf_program": "high"}),
+    (pdf("<< /UF <FEFF0061002E006500780065> /F (a) /EF << /F 5 0 R >> >>"), {"file.pdf_program": "high"}),
+    (pdf("<< /F (a.p\\\ndf\\056e\\170e) /EF << /F 5 0 R >> >>"), {"file.pdf_program": "high"}),
+    (pdf("<< /F 5 0 R /EF << /F 6 0 R >> >>", "(invoice.scr)"), {"file.pdf_program": "high"}),
+    (pdf(packed("<< /F 21 0 R /EF << /F 6 0 R >> >>", "(invoice.scr)")), {"file.pdf_program": "high"}),
+    (b"GIF89a" + pdf(LAUNCH), {"file.pdf_launch": "high"}),
+])
+def test_a_pdf_that_starts_or_holds_a_program_is_danger(data, found):
+    r = inspect_file("invoice.pdf", data)
+    assert ids(r) == found and r.verdict == "quarantine"
+
+
+@pytest.mark.parametrize("data, found", [
+    (pdf(SCRIPT), "pdf_script"),
+    (pdf("<< /S /J#61vaScript >>"), "pdf_script"),
+    (pdf(packed("<< /Names [(a) 21 0 R] >>", SCRIPT)), "pdf_script"),
+    (pdf("<< /F (data.xml) /EF << /F 5 0 R >> >>", stream("/Type /EmbeddedFile", b"<a/>")), "pdf_file"),
+    (pdf(stream("/Type /EmbeddedFile", b"<a/>")), "pdf_file"),
+    (pdf(VISIT, catalog="/OpenAction 4 0 R"), "pdf_link"),
+    (pdf(catalog=f"/OpenAction {VISIT}"), "pdf_link"),
+    (pdf("<< /S /GoTo /D [3 0 R /Fit] /Next [5 0 R] >>", VISIT, catalog="/OpenAction 4 0 R"), "pdf_link"),
+    (pdf("<< /O 5 0 R >>", "<< /S /SubmitForm /F (https://login.example.net/) >>", "<< /AA 4 0 R >>"), "pdf_link"),
+    (pdf(f"<< /Type /Page /AA << /C << /S /Named /N /Print >> /O {VISIT} >> >>"), "pdf_link"),
+])
+def test_a_pdf_that_acts_by_itself_or_carries_a_file_is_caution(data, found):
+    r = inspect_file("form.pdf", data)
+    assert ids(r) == {f"file.{found}": "medium"} and r.verdict == "flag"
+    assert found != "pdf_link" or "login.example.net" in r.findings[0]["excerpt"]
+
+
+@pytest.mark.parametrize("data", [
+    pdf(),
+    pdf(catalog="/OpenAction [3 0 R /Fit] /URI << /Base (https://example.com/) >>"),
+    pdf("[3 0 R /XYZ 0 800 1]", catalog="/OpenAction 4 0 R"),
+    pdf(catalog="/OpenAction << /S /GoTo /D [3 0 R /Fit] >> /PageMode /UseOutlines"),
+    # a link to click, on a page that is opened at and has an action of its own to turn to the next one
+    pdf("<< /Type /Page /Annots [5 0 R] /AA << /O 6 0 R >> >>", f"<< /Subtype /Link /P 4 0 R /A {VISIT} >>",
+        "<< /S /Named /N /NextPage >>", catalog="/OpenAction [4 0 R /Fit]"),
+    pdf("<< /Subtype /Widget /A << /S /SubmitForm /F (https://example.com/) >> >>"),
+    pdf("<< /Title (How /Launch, /JS and /EF \\(7.3\\) work (see /AA)) /Dest [3 0 R /Fit] >>"),
+    pdf("<< /Length 30 >> stream\n/JS /Launch /EF (a.exe) /AA 5 \nendstream"),
+    pdf("<< /JSON 1 /LaunchDate 2 /EFG 3 /S /Transparency >>"),
+    pdf("<< /Type /Annot /F 4 /Contents (setup.exe) >>"),
+])
+def test_an_ordinary_pdf_stays_ok(data):
+    assert ids(inspect_file("statement.pdf", data)) == {}
+
+
+def test_a_replaced_or_cut_off_object_is_still_read():
+    assert ids(inspect_file("a.pdf", pdf(tail=b"1 0 obj\n" + LAUNCH.encode() + b"\nendobj\n"))) == {"file.pdf_launch": "high"}
+    assert ids(inspect_file("a.pdf", pdf()[:-30] + b"9 0 obj << /S /Launch /F (cmd.e")) == {"file.pdf_launch": "high"}
+
+
+def test_a_pdf_names_the_program_it_starts_or_holds():
+    assert "cmd.exe" in inspect_file("a.pdf", pdf(LAUNCH)).findings[0]["excerpt"]
+    held = inspect_file("a.zip", zipped({"a.pdf": pdf("<< /F (a.txt) /UF (a.txt) /EF 9 0 R >>", *INVOICE_EXE)}))
+    assert [(f["id"], f["excerpt"]) for f in held.findings] == [("file.pdf_program", "a.pdf: invoice.exe")]
+
+
+def test_big_pdfs_dont_hide_a_program_and_cost_a_bounded_amount():
+    bomb = pdf(packed("<<" + " " * (30 * 1024 * 1024) + ">>"))
+    data = zipped({**{f"{i}.pdf": bomb for i in range(8)}, "zz.doc": PROGRAM + b"\0" * (1024 * 1024)}, zipfile.ZIP_DEFLATED)
+    assert ids(inspect_file("pages.zip", data)) == {"file.disguised": "high"}
+    for junk in (b"(" * 2_000_000, b"/AA<<" * 400_000, b"<</EF" * 400_000, b"9 0 obj" * 300_000, b"/AA 9 0 R " * 200_000):
+        inspect_file("a.pdf", pdf(tail=b"9 0 obj/AA " + junk))
+
+
+def test_a_pdf_attached_to_an_email_is_checked():
+    msg = EmailMessage()
+    msg["From"], msg["To"], msg["Subject"] = "a@example.com", "b@example.com", "Invoice"
+    msg.set_content("See the attached invoice.")
+    msg.add_attachment(pdf(LAUNCH), maintype="application", subtype="pdf", filename="invoice.pdf")
+    out = check_email(raw=msg.as_bytes())
+    assert out["verdict"] == "danger" and "cmd.exe" in " ".join(out["advice"])

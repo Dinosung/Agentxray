@@ -84,7 +84,8 @@ TOOLS = [
     {"name": "check_file", "description": "Check a file before opening it, extracting it or telling the user "
      "it's safe: an email attachment, a download, a file someone sent in a chat. Pass path (where you saved it) and "
      "name (its file name as sent), or only name if you can't save it. Finds programs, programs dressed as "
-     "documents, fake sign-in pages, and what a zip holds, without opening or extracting anything. Returns verdict and advice.",
+     "documents, fake sign-in pages, PDFs that start or carry something, and what a zip holds, without opening or "
+     "extracting anything. Returns verdict and advice.",
      "inputSchema": {"type": "object", "properties": {"path": _S, "name": _S}, "additionalProperties": False}},
     {"name": "check_outgoing", "description": "Call before anything leaves: a URL to open, an image to show, "
      "an email, a form or API call. ok=false with advice if it would carry a canary or a protected secret out.",
@@ -632,6 +633,12 @@ FILE = {
     "asks_password": "{name} is a web page that asks for a password without showing where it goes. Real sign-in pages are "
                      "on the company's own site, not in a file.",
     "redirects": "A web page here sends whoever opens it straight to another site ({name}).",
+    "pdf_launch": "A PDF here starts a program from inside itself ({name}). Ordinary documents don't do that.",
+    "pdf_program": "A PDF here has a program packed inside it ({name}), a trick to get it past mail filters.",
+    "pdf_script": "{name} is a PDF with JavaScript in it, code that runs in some PDF readers. Forms use it to check what's "
+                  "typed; an invoice or a letter doesn't need it.",
+    "pdf_file": "A PDF here has another file packed inside it ({name}). Don't open that file unless the user expected it.",
+    "pdf_link": "A PDF here opens a web page or sends data by itself, without a click ({name}).",
     "shortcut": "{name} is a shortcut file: opening it follows a link that can lead to a program or a fake page.",
     "shortcut_encoded": "A shortcut runs a hidden, encoded command when opened ({name}): a common way to install malware.",
     "shortcut_remote": "A shortcut fetches and runs something from the internet when opened ({name}).",
