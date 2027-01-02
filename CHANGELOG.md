@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.5
+
+- Fake sign-in pages sent as `.html`, `.htm`, `.shtml`, `.xhtml` or `.svg` attachments, which open from the user's disk where no link checker sees them (#62, thanks to Nitjsefnie). `danger`: a password field whose form or script sends to another site, or a page that unpacks itself. `caution`: a password field with no visible destination, or a page that leaves for another site at once. Checked by `check_file`, in every email attachment and inside zips.
+
 ## 1.2.4
 
 - Install and update from PyPI: `pip install agentxray-ai`. The setup and update messages, the docs, the Muse skill and the out-of-date-rules hint all use it. Updating is one `pip install --upgrade agentxray-ai` (after removing an old `agentxray` install), since PyPI versions always move forward.
