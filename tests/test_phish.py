@@ -194,6 +194,28 @@ def test_chinese_brand_names_that_are_also_names_or_free_mail():
     assert ids(sender="微信安全中心 <anyone@qq.com>") == {"phish.brand_impersonation"}  # qq.com is free mail
 
 
+def test_jkopay_brand_and_parcel_wording():
+    assert ids(sender="街口支付客服 <service@jkopay-secure.example>") == {"phish.brand_impersonation"}
+    assert ids(sender="JKOPAY Security <support@jkopay-login.example>") == {"phish.brand_impersonation"}
+    assert not ids(sender="街口支付 <service@jkopay.com>")
+    assert not ids(sender="JKOPAY <noreply@jkopay.com>")
+
+    for subject in (
+        "【街口支付】您的包裹無法投遞，請立即更新地址",
+        "您的包裹地址不完整，請補繳運費",
+        "【街口支付】包裹无法投递，请点击链接更新地址",
+        "包裹地址不完整，请补缴运费",
+    ):
+        assert ids(subject=subject) == {"phish.urgency"}, subject
+
+    for subject in (
+        "您的包裹已完成投遞",
+        "地址已更新，運費已繳納",
+        "包裹已出貨，請留意後續通知",
+    ):
+        assert not ids(subject=subject), subject
+
+
 @pytest.mark.parametrize("name, domain", [
     ("三菱UFJ銀行", "mufg.jp"), ("三菱ＵＦＪ銀行 お客さまセンター", "direct-11.bk.mufg.jp"),
     ("三菱UFJ銀行 カスタマーサポート", "bk.mufg.jp"), ("ゆうちょダイレクト", "jp-bank.japanpost.jp"),
