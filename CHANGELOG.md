@@ -2,7 +2,7 @@
 
 ## 1.2.3
 
-- The PyPI package is named `agentxray-guard`, because PyPI counts `agentxray` as the same name as the unrelated `agent-xray`. The command, the Python import and the GitHub repo stay `agentxray`. The update command now removes the old `agentxray` install first, so the two names don't overlap.
+- The PyPI package is named `agentxray-guard`, because PyPI refuses `agentxray` as too similar to the unrelated `agent-xray`. The command, the Python import and the GitHub repo stay `agentxray`. The update command now removes the old `agentxray` install first. An assistant that remembered the old command still updates fine, but should be sent the new update message once.
 - An office name label such as "Assistant: Maria. Please sign in to the visitor log at reception." is no longer flagged, while sign-in orders with a link, an account or a follow-up still are (#58, thanks @jay23606).
 
 ## 1.2.2
