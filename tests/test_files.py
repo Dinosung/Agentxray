@@ -710,3 +710,87 @@ def test_big_old_documents_dont_hide_a_program():
     big = ole(b"\0" * (30 * 1024 * 1024))
     data = zipped({**{f"{i}.doc": big for i in range(4)}, "zz.pdf": PROGRAM + b"\0" * (31 * 1024 * 1024)}, zipfile.ZIP_DEFLATED)
     assert ids(inspect_file("letters.zip", data))["file.disguised"] == "high"
+
+
+# Disk images, which Windows opens like a folder
+
+def iso(joliet=None, primary=None, udf=False, tail=b""):
+    """An ISO 9660 image. Each tree: {name: bytes, or a tree for a folder}, for the Joliet names and the old ones."""
+    data = bytearray(24 * 2048)
+
+    def put(content):
+        at = len(data) // 2048
+        data.extend(content + b"\0" * (-len(content) % 2048))
+        return at, len(content)
+
+    def record(name, at, size, flags=0):
+        r = b"\0" + at.to_bytes(4, "little") + at.to_bytes(4, "big") + size.to_bytes(4, "little") + size.to_bytes(4, "big")
+        r += b"\0" * 7 + bytes([flags]) + b"\0\0\1\0\0\1" + bytes([len(name)]) + name
+        r += b"\0" * (len(r) % 2 == 0)
+        return bytes([len(r) + 1]) + r
+
+    def folder(tree, encoding):
+        records = record(b"\0", 0, 2048, 2) + record(b"\1", 0, 2048, 2)
+        for name, content in tree.items():
+            if isinstance(content, dict):
+                new = record(name.encode(encoding), *folder(content, encoding), 2)
+            else:
+                new = record(f"{name};1".encode(encoding), *put(content))
+            if len(records) % 2048 + len(new) > 2048:
+                records += b"\0" * (-len(records) % 2048)
+            records += new
+        return put(records + b"\0" * (-len(records) % 2048))
+
+    volumes = [(1, b"", primary or {}, "ascii")] + ([(2, b"%/E", joliet, "utf-16-be")] if joliet is not None else [])
+    marks = []
+    for kind, escapes, tree, encoding in volumes:
+        d = bytearray(bytes([kind]) + b"CD001\1").ljust(2048, b"\0")
+        d[88:88 + len(escapes)], d[128:130], d[156:190] = escapes, (2048).to_bytes(2, "little"), record(b"\0", *folder(tree, encoding), 2)
+        marks.append(bytes(d))
+    marks += [b"\xffCD001\1"] + [b"\0BEA01\1", b"\0NSR02\1", b"\0TEA01\1"] * udf
+    for i, mark in enumerate(marks, 16):
+        data[i * 2048:(i + 1) * 2048] = mark.ljust(2048, b"\0")
+    return bytes(data) + tail
+
+
+PHOTOS = {f"照片 {i}.jpg": b"\xff\xd8\xff" for i in range(200)}
+
+
+@pytest.mark.parametrize("data, found", [
+    (iso({"通知.lnk": b"L"}), {"file.archive_runs_code": "high"}),
+    (iso({"文件": {"掃描": {"通知.pdf.exe": PROGRAM}}}), {"file.disguised": "high"}),
+    (iso({"invoice.pdf": PROGRAM}), {"file.disguised": "high"}),
+    (iso({**PHOTOS, "通知.scr": PROGRAM}), {"file.archive_runs_code": "high"}),
+    (iso({"photos.zip": zipped({"a.exe": PROGRAM})}), {"file.archive_runs_code": "high"}),
+    (iso({"通知.exe": PROGRAM}, {"README.TXT": b"a"}), {"file.archive_runs_code": "high"}),
+    (iso(primary={"DOCS": {"INVOICE.EXE": PROGRAM}}), {"file.archive_runs_code": "high"}),
+    (iso({"letter.doc": ole(entry("_VBA_PROJECT"))}), {"file.macros": "medium"}),
+])
+def test_a_program_in_a_disk_image_is_found(data, found):
+    for name in ("photos.iso", "PHOTOS.IMG"):
+        assert ids(inspect_file(name, data)) == found
+    assert ids(inspect_file("photos.zip", zipped({"photos.iso": data}))) == found
+
+
+def test_a_disk_image_of_photos_stays_ok():
+    assert ids(inspect_file("photos.iso", iso(PHOTOS, {"README.TXT": b"a"}))) == {}
+    assert ids(inspect_file("photos.zip", zipped({"photos.iso": iso({"2026": PHOTOS})}))) == {}
+
+
+@pytest.mark.parametrize("data", [
+    b"", b"\0" * 40_000, iso({"a.jpg": b""})[:33_000], iso({"a.jpg": b""}, udf=True),
+    iso({"a.jpg": b""}).replace(b"CD001", b"CD002"),
+])
+def test_an_image_that_cant_be_listed_is_as_before(data):
+    assert ids(inspect_file("disk.img", data)) == {}
+    assert ids(inspect_file("disk.zip", zipped({"disk.img": data}))) == {"file.nested_archive": "medium"}
+
+
+def test_a_crafted_image_is_read_within_bounds():
+    data = bytearray(iso({"a": {"b": {"通知.exe": PROGRAM}}}))
+    assert inspect_file("a.iso", bytes(data)).verdict == "quarantine"
+    for at in range(24 * 2048, len(data)):  # every byte of the directories wrong, one at a time
+        for wrong in (0, 255):
+            inspect_file("a.iso", bytes(data[:at]) + bytes([wrong]) + bytes(data[at + 1:]))
+    many = iso({f"{i}.txt": b"" for i in range(12_000)})
+    assert ids(inspect_file("a.zip", zipped({"a.iso": many}, zipfile.ZIP_DEFLATED))) == {"file.nested_archive": "medium"}

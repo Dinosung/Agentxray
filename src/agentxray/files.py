@@ -2,8 +2,8 @@
 
 Scams send a program dressed as a document ("invoice.pdf.exe"), or a zip holding one, often with a name that sends
 the reader to a computer, where the program can run ("2027年稅務審查通告，請電腦查閱.zip"). Zip archives are listed
-from their directory, never extracted to disk; the first bytes of each member, and zips inside zips, are read in
-memory within a budget. Web pages are read for a fake sign-in page, PDFs for what they do when opened, Office files for
+from their directory, never extracted to disk, and so are disk images (.iso), which Windows opens like a folder; the
+first bytes of each member, and zips inside zips, are read in memory within a budget. Web pages are read for a fake sign-in page, PDFs for what they do when opened, Office files for
 macros and for a template fetched from elsewhere.
 """
 
@@ -15,6 +15,8 @@ import struct
 import unicodedata
 import zipfile
 import zlib
+from functools import partial
+from typing import NamedTuple
 from urllib.parse import unquote
 
 import lxml.html
@@ -36,6 +38,7 @@ LINKS = {"url", "iqy", "slk", "scf", "website"}  # shortcuts that open a link, o
 UNREAD = {"rar", "7z", "iso", "img", "vhd", "vhdx", "dmg", "cab", "arj", "ace", "lzh", "gz", "tgz", "xz", "bz2"}
 MACROS = {"docm", "dotm", "xlsm", "xltm", "xlam", "pptm", "potm", "ppam", "ppsm", "sldm"}
 PAGES = {"htm", "html", "shtml", "xhtml", "svg"}  # opened by the browser, from the disk, where no link checker looks
+IMAGES = {"iso", "img"}  # of these, the ones with an ISO 9660 directory are listed
 ZIPS = {"zip", "docx", "xlsx", "pptx", "jar", "apk"}
 BINARY = RUNS | {"dll", "sys", "so", "dylib", "bin", "o", "node", "pyd", "efi", "drv", "ocx", "jnilib", "bundle"}  # programs by name already
 SHOWN = {"pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "rtf", "csv", "jpg", "jpeg", "png", "gif", "heic",
@@ -93,10 +96,21 @@ HEAD = 4096  # bytes read from the start of a file or member
 DEPTH = 3  # zips inside zips that are listed
 NESTED = 20 * 1024 * 1024  # largest zip inside a zip that is read to list it
 BUDGET = 64 * 1024 * 1024  # bytes inflated in memory per file checked, across all members
+SECTOR = 2048  # bytes of an ISO 9660 image that its descriptors and directories are laid out in
+DIRECTORIES = 4 * 1024 * 1024  # bytes of an image's directories that are read
 ENTRY = 1024  # budget each listed entry costs
 MEMBERS = 10_000  # entries per archive whose first bytes are read (every name is checked)
 SAME = 3  # findings of one kind kept per file: a zip of 10,000 programs needs only a few named
 PADDED = 100 * 1024 * 1024  # a member this big that compresses 100 to 1: a program inflated past what scanners read
+
+
+class Member(NamedTuple):
+    """A file in an archive or a disk image. read(n, budget): up to n bytes from its start."""
+    name: str
+    size: int
+    packed: int
+    locked: bool
+    read: object
 
 
 def inspect_file(name, data=None):
@@ -135,7 +149,10 @@ def look(name, head, source, part, findings, depth, project, budget, fetch=None)
     elif kind in LINKS:
         add(findings, "shortcut", "medium", part, label)
     elif kind in UNREAD:
-        if depth:
+        files, more = image(source) if kind in IMAGES and source is not None else ([], True)
+        if files:
+            inside(files, part, findings, depth, budget)
+        if depth and more:
             add(findings, "nested_archive", "medium", part, label)
     else:
         risky = kind == "zip"
@@ -436,11 +453,11 @@ def program(head):
     return head[:4] == b"\xca\xfe\xba\xbe" and len(head) >= 8 and 0 < struct.unpack_from(">I", head, 4)[0] < 20
 
 
-def peek(source, size=HEAD):
+def peek(source, size=HEAD, at=0):
     if source is None or size <= 0:
         return b""
     try:
-        source.seek(0)
+        source.seek(at)
         head = source.read(size)
         source.seek(0)
         return head
@@ -449,40 +466,97 @@ def peek(source, size=HEAD):
 
 
 def listing(source, part, findings, depth, budget):
-    """List a zip; True if it is one. Members are read in memory only as far as the budget allows."""
+    """List a zip; True if it is one."""
     try:
         with zipfile.ZipFile(source) as z:
-            infos = [i for i in z.infolist() if not i.is_dir()]
-            names = {kind_of(i.filename)[0].lower() for i in infos}
-            project = len(infos) > FEW or bool(names & MANIFESTS)
-            budget[0] -= ENTRY * len(infos)  # listing costs memory and time per entry, more in zips inside zips
-            for n, info in enumerate(sorted(infos, key=lambda i: i.file_size)):  # big decoys can't use up the budget
-                member = f"{part} > {escape(info.filename)[:100]}"
-                locked = info.flag_bits & 0x1
-                if locked:
-                    add(findings, "encrypted_archive", "medium", part, info.filename)
-                if info.file_size > PADDED and info.file_size > 100 * max(info.compress_size, 1):
-                    add(findings, "padded", "medium", member, info.filename)
-                base, kind, _ = kind_of(info.filename)
-                if base.lower() == "vbaproject.bin":
-                    add(findings, "macros", "medium", member, info.filename)
-                head, inner = b"", None
-                if not locked and budget[0] > 0 and n < MEMBERS:
-                    head = read(z, info, HEAD, budget)
-                    if (kind in ZIPS or head.startswith(b"PK")) and depth + 1 < DEPTH and info.file_size <= NESTED:
-                        whole = read(z, info, info.file_size, budget)
-                        inner = io.BytesIO(whole) if len(whole) == info.file_size else None  # the budget ran out
-                if inner is None and (kind == "zip" or head.startswith(b"PK")) and kind not in ZIPS - {"zip"}:
-                    add(findings, "nested_archive", "medium", member, info.filename)  # too deep, big or locked to list
-                fetch = (lambda size, info=info: read(z, info, size, budget)) if not locked and n < MEMBERS else None
-                if kind == "rels" and fetch:
-                    for where, web in remote_targets(fetch(RELS)):
-                        add(findings, *(("remote_template", "high") if web else ("shared_template", "medium")), member, where)
-                look(info.filename, head, inner, member, findings, depth + 1, project, budget, fetch)
+            inside([Member(i.filename, i.file_size, i.compress_size, i.flag_bits & 0x1, partial(read, z, i))
+                    for i in z.infolist() if not i.is_dir()], part, findings, depth, budget)
         return True
     except (zipfile.BadZipFile, zipfile.LargeZipFile, NotImplementedError, RuntimeError, OSError, EOFError,
             ValueError, KeyError, struct.error):
         return False  # not a zip a person could open either
+
+
+def inside(members, part, findings, depth, budget):
+    """Check each file of an archive. They are read in memory only as far as the budget allows."""
+    names = {kind_of(m.name)[0].lower() for m in members}
+    project = len(members) > FEW or bool(names & MANIFESTS)
+    budget[0] -= ENTRY * len(members)  # listing costs memory and time per entry, more in zips inside zips
+    for n, m in enumerate(sorted(members, key=lambda m: m.size)):  # big decoys can't use up the budget
+        member = f"{part} > {escape(m.name)[:100]}"
+        if m.locked:
+            add(findings, "encrypted_archive", "medium", part, m.name)
+        if m.size > PADDED and m.size > 100 * max(m.packed, 1):
+            add(findings, "padded", "medium", member, m.name)
+        base, kind, _ = kind_of(m.name)
+        if base.lower() == "vbaproject.bin":
+            add(findings, "macros", "medium", member, m.name)
+        fetch = partial(m.read, budget=budget) if not m.locked and n < MEMBERS else None
+        head, inner = b"", None
+        if fetch and budget[0] > 0:
+            head = fetch(HEAD)
+            if (kind in ZIPS | IMAGES or head.startswith(b"PK")) and depth + 1 < DEPTH and m.size <= NESTED:
+                whole = fetch(m.size)
+                inner = io.BytesIO(whole) if len(whole) == m.size else None  # the budget ran out
+        if inner is None and (kind == "zip" or head.startswith(b"PK")) and kind not in ZIPS - {"zip"}:
+            add(findings, "nested_archive", "medium", member, m.name)  # too deep, big or locked to list
+        if kind == "rels" and fetch:
+            for where, web in remote_targets(fetch(RELS)):
+                add(findings, *(("remote_template", "high") if web else ("shared_template", "medium")), member, where)
+        look(m.name, head, inner, member, findings, depth + 1, project, budget, fetch)
+
+
+def image(source):
+    """(the files of an ISO 9660 disk image, whether it may show others), from its directories alone."""
+    root, encoding, unit, hidden = None, "", 0, False
+    for at in range(16 * SECTOR, 48 * SECTOR, SECTOR):  # a few descriptors; the Joliet one has the long names
+        d = peek(source, SECTOR, at)
+        if len(d) < SECTOR or d[1:6] not in (b"CD001", b"BEA01", b"NSR02", b"NSR03"):
+            break
+        hidden = hidden or d[1:4] == b"NSR"  # a UDF directory beside this one, which Windows shows instead
+        joliet = d[:6] == b"\2CD001" and d[88:91] in (b"%/@", b"%/C", b"%/E")
+        if joliet or d[:6] == b"\1CD001" and not root:
+            root, encoding = d[156:190], "utf-16-be" if joliet else "utf-8"
+            unit = int.from_bytes(d[128:130], "little")
+    if not root or not unit:
+        return [], True
+    members, todo, seen, left = [], [(root, "")], set(), DIRECTORIES
+    while todo and len(members) < MEMBERS:
+        record, folder = todo.pop()
+        at, size = place(record, unit)
+        if at in seen or left <= 0:
+            continue  # a directory that holds itself
+        seen.add(at)
+        data, i, more = peek(source, min(size, left), at), 0, False
+        left -= max(len(data), SECTOR)
+        while i < len(data) and len(members) < MEMBERS:
+            record = data[i:i + data[i]]
+            if not record:  # none crosses from one sector to the next
+                i += SECTOR - i % SECTOR
+                continue
+            i += len(record)
+            name = record[33:33 + record[32]] if len(record) > 33 else b"\0"
+            if name in (b"\0", b"\1"):  # the directory itself and the one around it
+                continue
+            path = folder + re.sub(r";\d*$", "", name.decode(encoding, "replace"))
+            if record[25] & 2:
+                todo.append((record, path + "/"))
+            elif not more:
+                at, size = place(record, unit)
+                members.append(Member(path, size, size, False, partial(read_image, source, at, size)))
+            more = record[25] & 0x80  # a file over 4 GB goes on in the next record
+    return members, hidden or left <= 0 or len(members) >= MEMBERS
+
+
+def place(record, unit):
+    """Where the file or directory of an ISO 9660 record starts, and its size."""
+    return (int.from_bytes(record[2:6], "little") + record[1]) * unit, int.from_bytes(record[10:14], "little")
+
+
+def read_image(source, at, size, n, budget):
+    data = peek(source, min(n, size, budget[0]), at)
+    budget[0] -= len(data)
+    return data
 
 
 def read(z, info, size, budget):
