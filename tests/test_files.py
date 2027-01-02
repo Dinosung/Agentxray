@@ -6,6 +6,8 @@ nothing runs."""
 import base64
 import io
 import json
+import lzma
+import struct
 import urllib.parse
 import zipfile
 import zlib
@@ -14,6 +16,7 @@ from email.message import EmailMessage
 import pytest
 
 from agentxray import inspect_email, inspect_file
+from agentxray.files import HEADERS, sevenzip, sevenzip_streams
 from agentxray.server import check_email, handle
 
 PROGRAM = b"MZ" + b"\0" * 58 + b"\x40\0\0\0" + b"PE\0\0" + b"\0" * 20  # a Windows program's headers, nothing else
@@ -794,3 +797,134 @@ def test_a_crafted_image_is_read_within_bounds():
             inspect_file("a.iso", bytes(data[:at]) + bytes([wrong]) + bytes(data[at + 1:]))
     many = iso({f"{i}.txt": b"" for i in range(12_000)})
     assert ids(inspect_file("a.zip", zipped({"a.iso": many}, zipfile.ZIP_DEFLATED))) == {"file.nested_archive": "medium"}
+
+
+# RAR 5 and 7z archives: the names and sizes their headers give
+
+def rar(files, locked=(), hidden=False, end=True):
+    """A RAR 5 archive of {name: bytes, or None for a folder}, stored. locked: names whose contents need a password."""
+    def vint(n):
+        return bytes([n & 127 | 128]) + vint(n >> 7) if n > 127 else bytes([n])
+
+    def block(body):
+        body = vint(len(body)) + body
+        return zlib.crc32(body).to_bytes(4, "little") + body
+
+    out = b"Rar!\x1a\x07\1\0" + (block(b"\4\0\0\0\x0f" + b"\0" * 16) if hidden else b"") + block(b"\1\0\0")
+    for name, data in files.items():
+        raw, extra = name.encode(), (b"\x30\1" + b"\0" * 47 if name in locked else b"")
+        size = vint(len(data or b""))
+        out += block(bytes([2, 3 if extra else 2]) + (vint(len(extra)) if extra else b"") + size
+                     + bytes([3 if data is None else 2]) + size + b"\x20" + b"\0" * 4 + b"\0\1" + vint(len(raw)) + raw + extra)
+        out += data or b""
+    return out + (block(b"\5\0\0") if end else b"")
+
+
+# Made by 7-Zip 25.01
+SEVENZIPS = {name: base64.b64decode(data) for name, data in {
+    "program": (  # invoice.pdf.exe and a photo
+            "N3q8ryccAASbR9wzewAAAAAAAAAhAAAAAAAAAFd8wnoBAARNWv/Y/wAAAIEzB64P4OxyY2LTejR4Zaj6Vcx0HYlwsX7uq+HXuQJc"
+            "8TEYHCv3UCnkhGbjn5iQX6qX9Ot5uX9UV7bVUvlIUuKka2suwjNgyV2JDJS5r+tsNgZCsSYtx4gPAWuiwMBjDqdkkAiiWR4A2ZVh"
+            "QLgAAAAXBgkBCXIABwsBAAEjAwEBBV0AEAAADICGCgHx2iR7AAA="),
+    "plain": (  # the same, with its database not packed (-mhc=off)
+            "N3q8ryccAARPNGjwCQAAAAAAAACGAAAAAAAAAPHaJHsBAARNWv/Y/wABBAYAAQkJAAcLAQABISEBAAwFAAgNAgkCCgFdm7CPZU06"
+            "JQAABQIZBAAAAAARMwBpAG4AdgBvAGkAYwBlAC4AcABkAGYALgBlAHgAZQAAAGdxR3IgADEALgBqAHAAZwAAABkAFBIBAHUIKviz"
+            "mt0BdQgq+LOa3QEVCgEAIICkgSCApIEAAA=="),
+    "photos": (  # two photos, one in a folder, an empty file and a folder named 工具.app
+            "N3q8ryccAAQmYxdclQAAAAAAAAAiAAAAAAAAAFq9OAkBAAb/2P/g/9j/AAAAgTMHrg/Oha6S96Bt85fwn+Bzo/TAs0/CGh/8Lkc9"
+            "vJ+rkwsSwFezZBFRmkQX9ElIWxqUMZxDD9yZNtwEpeABG/0fk4eAeNoFyXjVh3TGvyCN8v5vZoQOU3PgCkCmU47XXCANt9kEWoAp"
+            "HqNk0ElYxVOONyffJ5fwGHmgqupc/lyM63ru8AAAABcGCwEJgIoABwsBAAEjAwEBBV0AEAAADIDKCgECjyK3AAA="),
+    "locked": (  # a photo, encrypted
+            "N3q8ryccAASN3e5+EAAAAAAAAABqAAAAAAAAALZb+OFKOvZ/ECdRCb0NYG94VcA3AQQGAAEJEAAHCwEAAiQG8QcBElMPZi8tDJs8"
+            "4u5LMcjWjT81+CEhAQABAAwHAwAICgFlTTolAAAFARkBABETAGdxR3IgADEALgBqAHAAZwAAABkAFAoBAHUIKvizmt0BFQYBACCA"
+            "pIEAAA=="),
+    "hidden": (  # invoice.pdf.exe, encrypted with its name (-mhe=on)
+            "N3q8ryccAAQwfMvgkAAAAAAAAAAvAAAAAAAAAG9kXf+62hEvCYWlmT+R08YC/uIRb3ieWvwZmC+yDVSoKZ9Uz56Qhz3DhkUq1qYq"
+            "tHqTWXOiJ9rt+T2ljzwmJWriqtt+8JZNwQHaVhGKp5jGpMINHwAI9txCmxierEX6k+EgIK6oF+6xl8liCKs9WggMdCPDnMGsx0hQ"
+            "VyMYmP1AnLCCANeL5IGnlxG7bmwdXVEOCUwXBhABCYCAAAcLAQABJAbxBwESUw/6jSwEcg2fnZbyyeHVIu9NDHoKAZ4wvu8AAA=="),
+}.items()}
+
+
+@pytest.mark.parametrize("data, found", [
+    (rar({"invoice.pdf.exe": PROGRAM}), {"file.disguised": "high"}),
+    (rar({**PHOTOS, "文件/通知.scr": PROGRAM}), {"file.archive_runs_code": "high"}),
+    (rar({"通知.exe": PROGRAM}, end=False), {"file.archive_runs_code": "high"}),
+    (SEVENZIPS["program"], {"file.disguised": "high"}),
+    (SEVENZIPS["plain"], {"file.disguised": "high"}),
+    (rar({"照片 1.jpg": b"\xff"}, locked={"照片 1.jpg"}), {"file.encrypted_archive": "medium"}),
+    (rar({"invoice.pdf.exe": PROGRAM}, hidden=True), {"file.encrypted_archive": "medium"}),
+    (SEVENZIPS["locked"], {"file.encrypted_archive": "medium"}),
+    (SEVENZIPS["hidden"], {"file.encrypted_archive": "medium"}),
+    (rar({"工具.app": None, **PHOTOS}), {}),
+    (SEVENZIPS["photos"], {}),
+])
+def test_a_rar_or_7z_is_listed(data, found):
+    for name in ("photos.rar", "photos.7z", "photos.zip"):  # it is opened by its bytes, whatever it's named
+        assert ids(inspect_file(name, data)) == found
+        assert ids(inspect_file("outer.zip", zipped({name: data}))) == found
+
+
+@pytest.mark.parametrize("data", [
+    rar({"a.exe": b""}).replace(b"\x07\1\0", b"\x07\0"), rar({})[:8] + b"\xff" * 90, SEVENZIPS["program"][:-40],
+    SEVENZIPS["program"].replace(b"\3\1\1", b"\3\1\2"),
+])
+def test_an_archive_that_cant_be_listed_is_as_before(data):
+    assert ids(inspect_file("photos.rar", data)) == {}
+    assert ids(inspect_file("outer.zip", zipped({"photos.rar": data}))) == {"file.nested_archive": "medium"}
+
+
+def test_an_archive_in_a_rar_is_caution():
+    assert ids(inspect_file("a.rar", rar({"b.zip": zipped({"c.txt": b""})}))) == {"file.nested_archive": "medium"}
+
+
+@pytest.mark.parametrize("data", [rar({"通知.exe": PROGRAM, "b.jpg": b"\xff"}, locked={"b.jpg"}), *SEVENZIPS.values()])
+def test_a_damaged_rar_or_7z_raises_nothing(data):
+    for at in range(8, len(data)):
+        for wrong in (0, 1, 127, 255):
+            inspect_file("a.rar", data[:at] + bytes([wrong]) + data[at + 1:])
+
+
+def test_a_crafted_7z_is_read_within_bounds():
+    database = b"\1\5\xe0\0\0\x10\x11\xf0\1\0\0\2\0" + b"\0" * (2 * HEADERS)  # a million names, and no end
+    options = {"id": lzma.FILTER_LZMA1, "dict_size": 1 << 20, "lc": 3, "lp": 0, "pb": 2}
+    packed = lzma.compress(database, lzma.FORMAT_RAW, filters=[options])
+    sizes = [b"\xff" + len(b).to_bytes(8, "little") for b in (packed, database)]
+    header = b"\x17\6\0\1\x09" + sizes[0] + b"\0\7\x0b\1\0\1\x23\3\1\1\5\x5d\0\0\x10\0\x0c" + sizes[1] + b"\0\0"
+    data = b"7z\xbc\xaf\x27\x1c\0\4\0\0\0\0" + struct.pack("<QQ", len(packed), len(header)) + b"\0" * 4 + packed + header
+    assert ids(inspect_file("a.7z", data)) == {}
+    budget = [0, 0, 0, 0, HEADERS]
+    files, more = sevenzip(io.BytesIO(data), budget)
+    assert len(files) < 10_001 and more and budget[4] >= -len(header)
+    many = zipped({**{f"{i}.7z": data for i in range(12)}, "zz.exe": PROGRAM})  # the last ones aren't read, the program is
+    assert ids(inspect_file("a.zip", many)) == {"file.nested_archive": "medium", "file.archive_runs_code": "high"}
+
+
+MILLION = b"\xe0\0\0\x10"  # as a 7z's database writes it
+ONE_FOLDER = b"\7\x0b\1\0\1\1\0\x0c\1\0"
+
+
+@pytest.mark.parametrize("database", [
+    b"\6\0" + MILLION + b"\x09",  # packed streams
+    b"\7\x0b" + MILLION + b"\0",  # folders
+    b"\7\x0b\1\0" + MILLION,  # the ways one is packed
+    b"\7\x0b\1\0\1\x11\0" + MILLION + b"\1",  # what one of them takes
+    b"\7\x0b\1\0\1\x11\0\1" + MILLION,  # and gives
+    ONE_FOLDER + b"\x08\x0d" + MILLION + b"\x09",  # files in a folder
+    b"\7\x0b\2\0" + b"\1\1\0" * 2 + b"\x0c\1\1\0\x08\x0d" + b"\xa7\x10" * 2 + b"\x09",  # 10,000 in each of two
+])
+def test_a_7z_that_claims_a_million_of_something_is_left_there(database):
+    h = io.BytesIO(database + b"\1" * 3_000_000)
+    try:
+        sevenzip_streams(h)
+    except (IndexError, ValueError):
+        pass
+    assert h.tell() < 100_000
+
+
+def test_a_7z_that_claims_too_many_files_is_caution():
+    names = "".join(f"{i}.jpg\0" for i in range(3)).encode("utf-16-le")
+    header = (b"\1\4" + ONE_FOLDER + b"\x08\x0d" + MILLION + b"\x09" + b"\1" * 0xfffff + b"\0\0\5" + MILLION
+              + b"\x11" + bytes([len(names) + 1]) + b"\0" + names + b"\0\0")
+    data = b"7z\xbc\xaf\x27\x1c\0\4\0\0\0\0" + struct.pack("<QQ", 0, len(header)) + b"\0" * 4 + header
+    assert sevenzip(io.BytesIO(data), [0, 0, 0, 0, HEADERS]) == ([], True)
+    assert ids(inspect_file("a.zip", zipped({"a.7z": data}))) == {"file.nested_archive": "medium"}
