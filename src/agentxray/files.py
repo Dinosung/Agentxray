@@ -3,13 +3,15 @@
 Scams send a program dressed as a document ("invoice.pdf.exe"), or a zip holding one, often with a name that sends
 the reader to a computer, where the program can run ("2027年稅務審查通告，請電腦查閱.zip"). Zip archives are listed
 from their directory, never extracted to disk, and so are disk images (.iso), which Windows opens like a folder; the
-first bytes of each member, and zips inside zips, are read in memory within a budget. Web pages are read for a fake sign-in page, PDFs for what they do when opened, Office files for
+first bytes of each member, and zips inside zips, are read in memory within a budget. Of a .rar or .7z only the headers
+are read, for the names. Web pages are read for a fake sign-in page, PDFs for what they do when opened, Office files for
 macros and for a template fetched from elsewhere.
 """
 
 import bisect
 import io
 import itertools
+import lzma
 import re
 import struct
 import unicodedata
@@ -39,6 +41,10 @@ UNREAD = {"rar", "7z", "iso", "img", "vhd", "vhdx", "dmg", "cab", "arj", "ace", 
 MACROS = {"docm", "dotm", "xlsm", "xltm", "xlam", "pptm", "potm", "ppam", "ppsm", "sldm"}
 PAGES = {"htm", "html", "shtml", "xhtml", "svg"}  # opened by the browser, from the disk, where no link checker looks
 IMAGES = {"iso", "img"}  # of these, the ones with an ISO 9660 directory are listed
+RAR = b"Rar!\x1a\x07\x01\0"  # RAR 5 and later; an older one can't be listed
+SEVENZIP = b"7z\xbc\xaf\x27\x1c"
+LZMA, LZMA2, AES = b"\3\1\1", b"!", b"\6\xf1\7\1"  # methods of a 7z
+HEADERS = 4 * 1024 * 1024  # bytes of .rar and .7z headers read and unpacked per file checked
 ZIPS = {"zip", "docx", "xlsx", "pptx", "jar", "apk"}
 BINARY = RUNS | {"dll", "sys", "so", "dylib", "bin", "o", "node", "pyd", "efi", "drv", "ocx", "jnilib", "bundle"}  # programs by name already
 SHOWN = {"pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "rtf", "csv", "jpg", "jpeg", "png", "gif", "heic",
@@ -105,7 +111,7 @@ PADDED = 100 * 1024 * 1024  # a member this big that compresses 100 to 1: a prog
 
 
 class Member(NamedTuple):
-    """A file in an archive or a disk image. read(n, budget): up to n bytes from its start."""
+    """A file in an archive or a disk image. read(n, budget): up to n bytes from its start, or None in a .rar or .7z."""
     name: str
     size: int
     packed: int
@@ -118,7 +124,7 @@ def inspect_file(name, data=None):
     name = name or ""
     findings, part = [], f"file: {escape(name)[:100]}"
     source = io.BytesIO(data) if isinstance(data, (bytes, bytearray, memoryview)) else data
-    budget = [BUDGET, PAGES_BUDGET, PDF_BUDGET, OLE_BUDGET]
+    budget = [BUDGET, PAGES_BUDGET, PDF_BUDGET, OLE_BUDGET, HEADERS]
     risky = look(name, peek(source), source, part, findings, 0, False, budget, lambda n: whole(source, n, budget))
     if risky and ON_COMPUTER.search(unicodedata.normalize("NFKC", name)):
         add(findings, "open_on_computer", "medium", part, name)
@@ -148,8 +154,8 @@ def look(name, head, source, part, findings, depth, project, budget, fetch=None)
         add(findings, "disguised", "high", part, label)
     elif kind in LINKS:
         add(findings, "shortcut", "medium", part, label)
-    elif kind in UNREAD:
-        files, more = image(source) if kind in IMAGES and source is not None else ([], True)
+    elif kind in UNREAD or source is not None and head.startswith((RAR, SEVENZIP)):
+        files, more = listed(kind, head, source, budget)
         if files:
             inside(files, part, findings, depth, budget)
         if depth and more:
@@ -495,11 +501,11 @@ def inside(members, part, findings, depth, budget):
         base, kind, _ = kind_of(m.name)
         if base.lower() == "vbaproject.bin":
             add(findings, "macros", "medium", member, m.name)
-        fetch = partial(m.read, budget=budget) if not m.locked and n < MEMBERS else None
+        fetch = partial(m.read, budget=budget) if m.read and not m.locked and n < MEMBERS else None
         head, inner = b"", None
         if fetch and budget[0] > 0:
             head = fetch(HEAD)
-            if (kind in ZIPS | IMAGES or head.startswith(b"PK")) and depth + 1 < DEPTH and m.size <= NESTED:
+            if (kind in ZIPS | IMAGES or head.startswith((b"PK", RAR, SEVENZIP))) and depth + 1 < DEPTH and m.size <= NESTED:
                 whole = fetch(m.size)
                 inner = io.BytesIO(whole) if len(whole) == m.size else None  # the budget ran out
         if inner is None and (kind == "zip" or head.startswith(b"PK")) and kind not in ZIPS - {"zip"}:
@@ -508,6 +514,229 @@ def inside(members, part, findings, depth, budget):
             for where, web in remote_targets(fetch(RELS)):
                 add(findings, *(("remote_template", "high") if web else ("shared_template", "medium")), member, where)
         look(m.name, head, inner, member, findings, depth + 1, project, budget, fetch)
+
+
+def listed(kind, head, source, budget):
+    """(the files of an archive other than a zip, whether it may hold others)."""
+    if source is not None and head.startswith(RAR):
+        return rar(source, budget)
+    if source is not None and head.startswith(SEVENZIP):
+        return sevenzip(source, budget)
+    return image(source) if source is not None and kind in IMAGES else ([], True)
+
+
+HIDDEN = [Member("", 0, 0, True, None)]  # for an archive whose names need the password too
+
+
+def rar(source, budget):
+    """The files of a RAR 5 archive, as listed() gives them, from the header before each."""
+    members, at = [], len(RAR)
+    try:
+        while len(members) < MEMBERS and budget[4] > 0:
+            start = io.BytesIO(peek(source, 16, at)[4:])  # past its checksum
+            if not start.getvalue():
+                return members, False
+            end = vint(start) + start.tell() + 4
+            head = peek(source, min(end, budget[4]), at)
+            h = io.BytesIO(head[start.tell() + 4:])
+            budget[4] -= max(end, 64)  # a tiny one takes time too
+            kind, flags = vint(h), vint(h)
+            extra, packed = vint(h) if flags & 1 else 0, vint(h) if flags & 2 else 0
+            if kind == 4:
+                return HIDDEN, False
+            if kind == 5:
+                return members, False
+            if kind == 2:
+                flags, size, _ = vint(h), vint(h), vint(h)
+                h.seek(4 * bool(flags & 2) + 4 * bool(flags & 4), 1)  # a time and a checksum
+                vint(h), vint(h)
+                name = h.read(vint(h)).decode("utf-8", "replace")
+                if not flags & 1:  # a directory
+                    members.append(Member(name, size, packed, rar_locked(head[max(end - extra, 0):end]), None))
+            at += end + packed
+    except (IndexError, OverflowError):
+        pass  # damaged, or cut off
+    return members, True
+
+
+def rar_locked(extra):
+    """Whether one of the records after a file's header says that it's encrypted."""
+    h = io.BytesIO(extra)
+    try:
+        while True:
+            end = vint(h) + h.tell()
+            if vint(h) == 1:
+                return True
+            h.seek(end)
+    except (IndexError, OverflowError):  # the end of them
+        return False
+
+
+def vint(h):
+    """A number of a RAR header: seven bits in each byte, the lowest first."""
+    n = 0
+    for shift in range(0, 63, 7):
+        byte = h.read(1)[0]
+        n |= (byte & 127) << shift
+        if byte < 128:
+            break
+    return n
+
+
+def sevenzip(source, budget):
+    """The files of a 7z archive, as listed() gives them, from the database at its end."""
+    at, size = struct.unpack("<QQ", peek(source, 32)[12:].ljust(20, b"\0")[:16])
+    try:
+        data = peek(source, min(size, budget[4]), 32 + at)
+        while data:
+            budget[4] -= len(data)
+            h = io.BytesIO(data)
+            kind = h.read(1)
+            if kind == b"\1":
+                return sevenzip_files(h)
+            at, packs, folders, _ = sevenzip_streams(h)
+            methods, settings, size, _ = folders[0]
+            if AES in methods:
+                return HIDDEN, False
+            if kind != b"\x17" or methods not in ([LZMA], [LZMA2]):
+                break
+            raw = {"id": lzma.FILTER_LZMA2, "dict_size": max(4096, min(size, HEADERS))}
+            if methods == [LZMA]:
+                raw |= {"id": lzma.FILTER_LZMA1, "lc": settings[0] % 9, "lp": settings[0] // 9 % 5, "pb": settings[0] // 45}
+            packed = peek(source, min(packs[0], budget[4]), 32 + at)
+            data = lzma.LZMADecompressor(lzma.FORMAT_RAW, filters=[raw]).decompress(packed, max(min(size, budget[4]), 0))
+    except (IndexError, OverflowError, ValueError, struct.error, lzma.LZMAError):
+        pass  # damaged, or packed in another way
+    return [], size > 0
+
+
+def sevenzip_files(h):
+    """The files that the unpacked database of a 7z lists."""
+    kind, streams = h.read(1), []
+    if kind == b"\2":  # properties of the archive
+        while h.read(1)[0]:
+            h.seek(number(h), 1)
+        kind = h.read(1)
+    if kind == b"\3":  # what its folders need
+        sevenzip_streams(h)
+        kind = h.read(1)
+    if kind == b"\4":
+        streams = sevenzip_streams(h)[3]
+        kind = h.read(1)
+    if kind != b"\5":
+        return [], kind != b"\0"
+    count, parts = number(h), {}
+    while (kind := h.read(1)) not in (b"\0", b""):
+        size = number(h)
+        parts[kind] = h.read(size)
+    names = parts.get(b"\x11", b"\1")
+    if names[0]:  # kept elsewhere
+        return [], True
+    members, empty, streams = [], 0, iter(streams)
+    names = names[1:].decode("utf-16-le", "replace").split("\0", min(count, MEMBERS))[:-1]
+    for i, name in enumerate(names):
+        size, packed, locked = 0, 0, False
+        if bit(parts.get(b"\x0e", b""), i):
+            empty += 1
+            if not bit(parts.get(b"\x0f", b""), empty - 1):  # a directory
+                continue
+        else:
+            size, packed, locked = next(streams, (0, 0, False))
+        members.append(Member(name, size, packed, locked, None))
+    return members, len(names) < count
+
+
+def sevenzip_streams(h):
+    """(where the packed data starts, its sizes, its folders, (size, packed size, locked) of each file that isn't empty)
+    from a part of a 7z's database. A folder is (methods, settings of the last, size, packed streams)."""
+    at, packs, folders, defined, streams = 0, [], [], b"", []
+    kind = h.read(1)
+    if kind == b"\6":
+        at, count = number(h), number(h)
+        while kind := h.read(1)[0]:
+            if kind == 9:
+                packs = [number(h) for _ in range(count)]
+            else:
+                checksums(h, count)
+        kind = h.read(1)
+    if kind == b"\7":
+        h.seek(1, 1)
+        count = number(h)
+        if h.read(1)[0]:
+            raise ValueError("folders kept elsewhere")
+        shapes = [sevenzip_folder(h) for _ in range(count)]
+        h.seek(1, 1)
+        for methods, settings, last, outs, packed in shapes:
+            sizes = [number(h) for _ in range(outs)]
+            folders.append((methods, settings, sizes[last], packed))
+        while h.read(1)[0]:
+            defined = checksums(h, count)
+        kind = h.read(1)
+    counts, split = [1] * len(folders), kind == b"\x08"  # a folder holds one file unless this part says otherwise
+    kind = h.read(1)[0] if split else 0
+    if kind == 13:
+        counts = [number(h) for _ in folders]
+        kind = h.read(1)[0]
+    first = unknown = 0
+    for i, ((methods, _, size, packed), count) in enumerate(zip(folders, counts)):
+        whole, first = sum(packs[first:first + packed]), first + packed
+        if count > 1 and kind != 9:
+            raise ValueError("sizes missing")
+        for _ in range(count - 1):
+            streams.append((number(h), whole, AES in methods))
+            size -= streams[-1][0]
+        if count:
+            streams.append((size, whole, AES in methods))
+        unknown += 0 if count == 1 and bit(defined, i) else count
+    if kind == 9:
+        kind = h.read(1)[0]
+    while kind:
+        checksums(h, unknown)
+        kind = h.read(1)[0]
+    h.seek(split, 1)  # the end of the whole after the end of this part
+    return at, packs, folders, streams
+
+
+def sevenzip_folder(h):
+    """How a part of a 7z was packed: (methods, settings of the last, which output is the data, outputs, packed streams)."""
+    methods, settings, ins, outs = [], b"", 0, 0
+    for _ in range(number(h)):
+        flags = h.read(1)[0]
+        methods.append(h.read(flags & 15))
+        inputs, outputs = (number(h), number(h)) if flags & 16 else (1, 1)
+        settings = h.read(number(h)) if flags & 32 else b""
+        ins, outs = ins + inputs, outs + outputs
+    bound = {(number(h), number(h))[1] for _ in range(outs - 1)}
+    packed = ins - len(bound)
+    if packed > 1:
+        for _ in range(packed):
+            number(h)
+    return methods, settings, next((i for i in range(outs) if i not in bound), 0), outs, packed
+
+
+def checksums(h, count):
+    """Skip the checksums of count things; the bits of those that have one."""
+    if h.read(1)[0]:
+        h.seek(4 * count, 1)
+        return None
+    defined = h.read((count + 7) // 8)
+    h.seek(4 * int.from_bytes(defined, "big").bit_count(), 1)
+    return defined
+
+
+def bit(bits, i):
+    """Bit i of a list of them in a 7z, where None stands for all set."""
+    return bits is None or i // 8 < len(bits) and bool(bits[i // 8] & 128 >> i % 8)
+
+
+def number(h):
+    """A number of a 7z's database: the ones at the start of its first byte say how many bytes follow."""
+    first, n = h.read(1)[0], 0
+    for i in range(8):
+        if not first & 128 >> i:
+            return n + ((first & (128 >> i) - 1) << 8 * i)
+        n += h.read(1)[0] << 8 * i
+    return n
 
 
 def image(source):
