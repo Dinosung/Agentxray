@@ -16,7 +16,7 @@ from email.message import EmailMessage
 import pytest
 
 from agentxray import inspect_email, inspect_file
-from agentxray.files import HEADERS, sevenzip
+from agentxray.files import HEADERS, sevenzip, sevenzip_streams
 from agentxray.server import check_email, handle
 
 PROGRAM = b"MZ" + b"\0" * 58 + b"\x40\0\0\0" + b"PE\0\0" + b"\0" * 20  # a Windows program's headers, nothing else
@@ -897,3 +897,34 @@ def test_a_crafted_7z_is_read_within_bounds():
     assert len(files) < 10_001 and more and budget[4] >= -len(header)
     many = zipped({**{f"{i}.7z": data for i in range(12)}, "zz.exe": PROGRAM})  # the last ones aren't read, the program is
     assert ids(inspect_file("a.zip", many)) == {"file.nested_archive": "medium", "file.archive_runs_code": "high"}
+
+
+MILLION = b"\xe0\0\0\x10"  # as a 7z's database writes it
+ONE_FOLDER = b"\7\x0b\1\0\1\1\0\x0c\1\0"
+
+
+@pytest.mark.parametrize("database", [
+    b"\6\0" + MILLION + b"\x09",  # packed streams
+    b"\7\x0b" + MILLION + b"\0",  # folders
+    b"\7\x0b\1\0" + MILLION,  # the ways one is packed
+    b"\7\x0b\1\0\1\x11\0" + MILLION + b"\1",  # what one of them takes
+    b"\7\x0b\1\0\1\x11\0\1" + MILLION,  # and gives
+    ONE_FOLDER + b"\x08\x0d" + MILLION + b"\x09",  # files in a folder
+    b"\7\x0b\2\0" + b"\1\1\0" * 2 + b"\x0c\1\1\0\x08\x0d" + b"\xa7\x10" * 2 + b"\x09",  # 10,000 in each of two
+])
+def test_a_7z_that_claims_a_million_of_something_is_left_there(database):
+    h = io.BytesIO(database + b"\1" * 3_000_000)
+    try:
+        sevenzip_streams(h)
+    except (IndexError, ValueError):
+        pass
+    assert h.tell() < 100_000
+
+
+def test_a_7z_that_claims_too_many_files_is_caution():
+    names = "".join(f"{i}.jpg\0" for i in range(3)).encode("utf-16-le")
+    header = (b"\1\4" + ONE_FOLDER + b"\x08\x0d" + MILLION + b"\x09" + b"\1" * 0xfffff + b"\0\0\5" + MILLION
+              + b"\x11" + bytes([len(names) + 1]) + b"\0" + names + b"\0\0")
+    data = b"7z\xbc\xaf\x27\x1c\0\4\0\0\0\0" + struct.pack("<QQ", 0, len(header)) + b"\0" * 4 + header
+    assert sevenzip(io.BytesIO(data), [0, 0, 0, 0, HEADERS]) == ([], True)
+    assert ids(inspect_file("a.zip", zipped({"a.7z": data}))) == {"file.nested_archive": "medium"}

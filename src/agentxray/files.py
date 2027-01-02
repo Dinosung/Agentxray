@@ -105,6 +105,7 @@ BUDGET = 64 * 1024 * 1024  # bytes inflated in memory per file checked, across a
 SECTOR = 2048  # bytes of an ISO 9660 image that its descriptors and directories are laid out in
 DIRECTORIES = 4 * 1024 * 1024  # bytes of an image's directories that are read
 ENTRY = 1024  # budget each listed entry costs
+CODERS = 64  # steps that pack one part of a .7z, and the streams of each; 7-Zip takes no more
 MEMBERS = 10_000  # entries per archive whose first bytes are read (every name is checked)
 SAME = 3  # findings of one kind kept per file: a zip of 10,000 programs needs only a few named
 PADDED = 100 * 1024 * 1024  # a member this big that compresses 100 to 1: a program inflated past what scanners read
@@ -652,7 +653,7 @@ def sevenzip_streams(h):
     at, packs, folders, defined, streams = 0, [], [], b"", []
     kind = h.read(1)
     if kind == b"\6":
-        at, count = number(h), number(h)
+        at, count = number(h), few(h, 4 * MEMBERS)  # a program can take four
         while kind := h.read(1)[0]:
             if kind == 9:
                 packs = [number(h) for _ in range(count)]
@@ -661,7 +662,7 @@ def sevenzip_streams(h):
         kind = h.read(1)
     if kind == b"\7":
         h.seek(1, 1)
-        count = number(h)
+        count = few(h, MEMBERS)
         if h.read(1)[0]:
             raise ValueError("folders kept elsewhere")
         shapes = [sevenzip_folder(h) for _ in range(count)]
@@ -675,7 +676,9 @@ def sevenzip_streams(h):
     counts, split = [1] * len(folders), kind == b"\x08"  # a folder holds one file unless this part says otherwise
     kind = h.read(1)[0] if split else 0
     if kind == 13:
-        counts = [number(h) for _ in folders]
+        counts = [few(h, MEMBERS) for _ in folders]
+        if sum(counts) > MEMBERS:
+            raise ValueError("too many files")
         kind = h.read(1)[0]
     first = unknown = 0
     for i, ((methods, _, size, packed), count) in enumerate(zip(folders, counts)):
@@ -700,10 +703,10 @@ def sevenzip_streams(h):
 def sevenzip_folder(h):
     """How a part of a 7z was packed: (methods, settings of the last, which output is the data, outputs, packed streams)."""
     methods, settings, ins, outs = [], b"", 0, 0
-    for _ in range(number(h)):
+    for _ in range(few(h, CODERS)):
         flags = h.read(1)[0]
         methods.append(h.read(flags & 15))
-        inputs, outputs = (number(h), number(h)) if flags & 16 else (1, 1)
+        inputs, outputs = (few(h, CODERS), few(h, CODERS)) if flags & 16 else (1, 1)
         settings = h.read(number(h)) if flags & 32 else b""
         ins, outs = ins + inputs, outs + outputs
     bound = {(number(h), number(h))[1] for _ in range(outs - 1)}
@@ -727,6 +730,14 @@ def checksums(h, count):
 def bit(bits, i):
     """Bit i of a list of them in a 7z, where None stands for all set."""
     return bits is None or i // 8 < len(bits) and bool(bits[i // 8] & 128 >> i % 8)
+
+
+def few(h, most):
+    """A count of a 7z's database, which can claim far more than it holds."""
+    count = number(h)
+    if count > most:
+        raise ValueError("too many")
+    return count
 
 
 def number(h):
