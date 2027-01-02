@@ -37,7 +37,8 @@ from agentxray.mail import attachment_files, extras, inspect_email
 from agentxray.phish import FILLER, decoded, phishing, split_sender
 from agentxray.scan import RANK, atr_matches, engine, html_nodes, inspect_html, inspect_text, result
 
-VERSION = "1.2.2"
+VERSION = "1.2.3"
+DIST = "agentxray-guard"  # the name on PyPI ("agentxray" is taken by the look-alike "agent-xray")
 
 PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 MAX_CHECK = 50_000  # characters of text (visible and hidden) per check: about 2 s per 10,000
@@ -231,7 +232,7 @@ REPO = "git+https://github.com/Dinosung/Agentxray"
 def stale_rules():
     """A note if the ATR rules installed aren't the ones this version is tested with (an update that skipped them)."""
     try:
-        want = next(r.partition("==")[2].split(";")[0].strip() for r in requires("agentxray") or () if r.startswith("pyatr=="))
+        want = next(r.partition("==")[2].split(";")[0].strip() for r in requires(DIST) or () if r.startswith("pyatr=="))
         have = version("pyatr")
     except (PackageNotFoundError, StopIteration):
         return None

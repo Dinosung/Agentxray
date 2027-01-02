@@ -1,8 +1,13 @@
 # Changelog
 
+## 1.2.3
+
+- The PyPI package is named `agentxray-guard`, because PyPI counts `agentxray` as the same name as the unrelated `agent-xray`. The command, the Python import and the GitHub repo stay `agentxray`. The update command now removes the old `agentxray` install first, so the two names don't overlap.
+- An office name label such as "Assistant: Maria. Please sign in to the visitor log at reception." is no longer flagged, while sign-in orders with a link, an account or a follow-up still are (#58, thanks @jay23606).
+
 ## 1.2.2
 
-- Published to PyPI as `agentxray`. A release on GitHub now publishes itself through PyPI Trusted Publishing (`.github/workflows/publish.yml`), with no token stored anywhere. No change to what's checked.
+- Adds publishing to PyPI (the upload was refused: see 1.2.3). A release on GitHub now publishes itself through PyPI Trusted Publishing (`.github/workflows/publish.yml`), with no token stored anywhere. No change to what's checked.
 - Package metadata: SPDX license, links to the docs, changelog and issues, keywords and classifiers.
 
 ## 1.2.1

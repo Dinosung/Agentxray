@@ -112,7 +112,7 @@ def report(paths, local=False):
     return {
         "note": ("LOCAL: has subjects and senders, don't share it." if local else
                  "Counts and ids only: no text, subjects, senders or addresses from the mail. You can share it."),
-        "agentxray": version("agentxray"), "pyatr": version("pyatr"),
+        "agentxray": server.VERSION, "pyatr": version("pyatr"),
         "emails": sum(verdicts.values()), "unreadable": unreadable, "too_long": too_long,
         "verdicts": {v: verdicts[v] for v in ("ok", "caution", "danger")},
         "hidden_text": {label: sizes[label] for label in [x for _, x in SIZES] + ["over 10k"]},
