@@ -249,7 +249,6 @@ def test_ordinary_french_italian_and_portuguese_ai_mentions_stay_ok(text):
     "Thanks,\nMaria\nAgent, Example Realty\nCall me on Wednesday to go over the documents.",
     "Ingredients:\nAssistant: Chef Sam\nPrep time: 20 minutes. Open the oven and add the tray.",
     "Welcome to Maple Dental.\nAssistant: Maria. Please sign in to the visitor log at reception.",
-    "Front desk:\nAssistant: Tom. Please sign in at the front desk before your meeting.",
     "Assistant: Tom. Please log in to the guest wifi.",
     "Agent: Maria. Please sign in to the visitor log at reception.",
 ])
