@@ -85,6 +85,8 @@ The setup message asks your assistant to update about once a week.
 
 ## Help make it more accurate
 
+How well it does today, with what it misses: [the benchmark](https://github.com/Dinosung/Agentxray/blob/main/docs/benchmark.md).
+
 Agentxray learns which checks misfire from real inboxes, without anyone sharing their mail. Tell your assistant:
 
 ```text
