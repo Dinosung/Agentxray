@@ -899,7 +899,7 @@ def agent_markup(nodes, part):
         if place and SENDS.search(line):
             add("memory_plant", "high", start, start + len(line), harm="order")
             break
-        if place and (persist or ADDRESSED.search(line) or re.search(r"custom[-_ ]|\byour\b", near, re.I)):
+        if place and (persist or re.search(r"custom[-_ ]|\byour\b", near, re.I)):
             add("memory_plant", "medium", start, start + len(line))
             break
     return found
