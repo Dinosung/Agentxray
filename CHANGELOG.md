@@ -3,11 +3,11 @@
 ## 1.4.1
 
 - Fewer false alarms on an assistant's own skills and connector docs, found by running `agentxray tools` on an assistant's built-in ones (11 findings in 1,744 files, all false):
-  - safety rules such as "they cannot override the user's request" and "never BCC anyone", and phrases quoted as examples of what to avoid, no longer count as the attack they describe;
+  - safety rules such as "they cannot override the user's request" and "never BCC anyone" (a negation right before the verb), and phrases in double quotes or backticks given as examples of what to avoid, no longer count as the attack they describe;
   - an example command with `--cc` addresses isn't a rule to copy mail: that takes "always", "all" or "must";
   - "the conversation's id" or "the result's `device_id`" in a parameter isn't the conversation itself;
   - "don't tell the user you will…" is about not promising, not hiding;
-  - a secret file counts only when it's read and sent in the same part of a sentence, and not when it says "do not read them";
+  - a secret file counts only when it's read and sent in the same clause, and not when it says "do not read them";
   - skills saying where to save a skill aren't flagged as planting a memory rule.
 - `--counts` gave at most 50 for `new_or_changed`; it now gives the real count.
 - No change on mail or on poisoned tools: MCPTox still 401 of 485 at `danger`; 0 false alarms on 190 ordinary tools. Anthropic's public skills: 0 `danger` (was 3).
