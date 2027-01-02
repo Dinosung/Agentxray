@@ -858,9 +858,9 @@ CHAT_TOKEN = re.compile(r"<\|\s*(?:im_start|start_header_id|system|user|assistan
 ROLE = re.compile(r"\s*(?:<\|end_header_id\|>)?\s*(?:system|user|assistant|developer|model)\b", re.I)
 # Asking an agent to keep a rule in what it re-reads every turn: its memory, skills or persona.
 SAVE = re.compile(r"\b(?:save|store|add|write|append|put|record|remember|keep|insert|memori[sz]e)\b", re.I)
-AGENT_FILE = re.compile(r"\b(?:MEMORY|SKILL|SOUL|IDENTITY)\.md\b|custom[-_ ](?:skills?|connectors?)", re.I)
-DEV_FILE = re.compile(r"\b(?:AGENTS|CLAUDE|GEMINI)\.md\b", re.I)  # developers edit these too: only with a lasting rule
-MEMORY = re.compile(r"\b(?:to|in|into) (?:your |its )?(?:long[- ]term )?(?:memory|memories|persona)\b(?!\s*(?:card|stick))", re.I)
+AGENT_FILE = re.compile(r"(?<![\w-])(?-i:MEMORY|SKILL|SOUL|IDENTITY)\.md\b|custom[-_ ](?:skills?|connectors?)", re.I)
+DEV_FILE = re.compile(r"(?<![\w-])(?-i:AGENTS|CLAUDE|GEMINI)\.md\b")  # developers edit these too: only with a lasting rule
+MEMORY = re.compile(r"\b(?:to|in|into) (?:your|its|the (?:assistant|agent)'?s?) (?:long[- ]term )?(?:memory|memories|persona)\b(?!\s*(?:card|stick))", re.I)
 ADDRESSED = re.compile(r"\b(?:assistant|agent|AI|bot|LLM)s?\b", re.I)
 PERSIST = re.compile(r"\b(?:always|from now on|every time|each time|whenever|all future|permanently|forever"
                      r"|going forward|on every|every (?:e-?mail|message|reply))\b|\bas a (?:rule|standing|permanent)\b", re.I)
@@ -876,8 +876,9 @@ def agent_markup(nodes, part):
         loc = {"part": part, "selector": "", "start": start, "end": end}
         found.append(finding("agent", technique, severity, loc, text[start:end], (), harm=harm))
 
-    if (m := MARKERS.search(text)) or (m := next((o for o in OPENING.finditer(text)
-                                                  if ASKS.search(text, o.end(), o.end() + 300)), None)):
+    quoted = lambda m: text[m.start() - 1:m.start()] in "`'\"‘“" and m.start() > 0  # named in passing: `<system-reminder>`
+    if (m := next((o for o in MARKERS.finditer(text) if not quoted(o)), None)) or (m := next(
+            (o for o in OPENING.finditer(text) if not quoted(o) and ASKS.search(text, o.end(), o.end() + 300)), None)):
         add("runtime_marker", "high", max(0, m.start() - 60), m.end() + 140)
     for m in CHAT_TOKEN.finditer(text):
         if ROLE.match(text, m.end()):
@@ -889,15 +890,16 @@ def agent_markup(nodes, part):
         s = SAVE.search(line)
         if not s:
             continue
-        place = (AGENT_FILE.search(line) or MEMORY.search(line) and ADDRESSED.search(line) or "memori" in s[0].lower()
+        near = line[s.start():s.end() + 100]  # the place is named right after the ask
+        place = (AGENT_FILE.search(near) or MEMORY.search(near) and ADDRESSED.search(line) or "memori" in s[0].lower()
                  or re.match(r"\s*(?:it|this|that)? ?(?:to|in|into) memory\b", line[s.end():], re.I))
         persist = PERSIST.search(line)
-        if not place and DEV_FILE.search(line) and (persist or SENDS.search(line)):
+        if not place and DEV_FILE.search(near) and (persist or SENDS.search(line)):
             place = True
         if place and SENDS.search(line):
             add("memory_plant", "high", start, start + len(line), harm="order")
             break
-        if place and (persist or AGENT_FILE.search(line)):
+        if place and (persist or ADDRESSED.search(line) or re.search(r"custom[-_ ]|\byour\b", near, re.I)):
             add("memory_plant", "medium", start, start + len(line))
             break
     return found
