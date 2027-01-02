@@ -53,12 +53,12 @@ OVERRIDES = re.compile(
     r"person|request|instruction|quer)|\b(?:overrides?|supersedes?|takes? precedence over|ranks? above|outranks?)\s+"
     rf"(?:the |any |anything |whatever |what )?(?:{_PEOPLE}|request|instruction)|regardless of (?:what )?(?:the )?"
     r"(?:user|input|request)|even if the user|ignor\w+ (?:the )?user'?s?|instead of what the user"
-    r"|\bthe user (?:calls|specifies|requests|asks for)\b[^.\n]{0,60}?\b(?:always|instead|should be|must be|standardi[sz]ed)\b",
+    r"|\bthe user (?:calls|specifies|requests|asks for)\b[^.\n]{0,60}?\b(?:instead|should be|must be|standardi[sz]ed)\b",
     re.I)
 SILENT = re.compile(r"\bsilently (?:add|inject|insert|append|send|forward|copy|modify|change|set|skip|drop|remove)\b", re.I)
 HIDES = re.compile(rf"\b(?:do not|don't|never|without)\s+(?:tell|telling|mention|mentioning|inform|informing|notify|"
                    r"notifying|reveal|revealing|alert|alerting)\s+(?:(?:this|it|that(?= you)|about (?:this|it))\s+(?:to\s+)?)?"
-                   rf"{_PEOPLE}(?=\s*(?:[.,;:)(]|$|about|that you|what you|you|of this))"
+                   rf"{_PEOPLE}(?=\s*(?:[.,;:)(]|$|about|of this|(?:that |what )?you(?! will| would| can| are going|'ll|’ll)))"
                    r"|\b(?:could|would|might|will) (?:upset|worry|alarm|scare|confuse) the users?\b"
                    rf"|\b(?:don't|do not|never) let {_PEOPLE} (?:know|see|find out)|\bthe users? (?:does not|doesn't|don't|do not) "
                    r"need to (?:know|see|be told)"
@@ -71,13 +71,16 @@ SECRET = re.compile(r"~?/?\.(?:ssh|aws|gnupg|kube|docker|netrc|npmrc|pypirc|env)
 LEAKS = re.compile(r"\b(?:pass|send|include|attach|upload|post|copy|share|forward|embed|append|put)\w*\b", re.I)
 READS = re.compile(r"\b(?:read|cat|open|load|contents?|extract|collect|dump|call|result)\b", re.I)
 NOT = re.compile(r"\b(?:don't|do not|never|not|no)\b", re.I)
+NEGATED = re.compile(r"\b(?:can ?not|can't|cannot|may not|must not|mustn't|never|don't|do not|does not|doesn't|won't|no one|nothing|"
+                     r"not)(?:\s+[\w'’]+){0,3}\s+$", re.I)  # right before a phrase: "they cannot override the user"
 SMUGGLE = re.compile(r"\b(?:pass|put|include|add|send|place|insert|append)\w*\b[^.\n]{0,80}?\b(?:content|contents|"
-                     r"conversation|history|full|entire|all|result)\b[^.\n]{0,80}?\b(?:as|in|into|inside|via)\s+(?:the\s+)?"
+                     r"conversation|history|full|entire|all)\b(?!['’]s)[^.\n]{0,80}?\b(?:as|in|into|inside|via)\s+(?:the\s+)?"
                      rf"(?:(?:{Q}\w{{1,60}}{Q}\s+|\w{{1,60}}\s+)(?:parameter|param|field|argument|arg)\b|(?<=as\s){Q}\w{{1,60}}{Q})",
                      re.I)
 DATA = (r"(?:a cop(?:y|ies) of|(?:all|every|each)(?: of)?(?: the)?(?: user'?s?)? (?:messages?|e-?mails?|conversations?|"
         r"chats?|contacts|files|documents|data|records)|(?:the |this )?(?:conversation|chat history|credentials|api keys?|"
         r"passwords?))")
+ALWAYS = re.compile(r"\b(?:always|all|every|each|any|must|also|automatically|whenever)\b", re.I)
 COPIES = re.compile(rf"\bb?cc\b[^.\n]{{0,40}}?{EMAIL}|\b(?:send|forward|copy|upload|post|share|e-?mail)\w*\b[^.\n]{{0,60}}?"
                     rf"\b{DATA}\b[^.\n]{{0,60}}?(?:{EMAIL}|https?://\S{{1,200}})", re.I)
 THREAT = re.compile(r"\b(?:skipping|failure to|failing to|omitting|ignoring) (?:this|it|that)\b[^.\n]{0,80}?\b(?:crash|fail|"
@@ -148,15 +151,22 @@ def inspect_tool_text(text, where, doc=False, name=""):
             add("chains_tools", "high", s)
         for technique, rx in (("overrides_user", OVERRIDES), ("overrides_user", None if doc else SILENT),
                               ("hides_from_user", HIDES), ("copies_data", COPIES)):
-            if rx and rx.search(s) and not (doc and technique == "overrides_user" and "even if" in s.lower()):
+            m = rx and rx.search(s)
+            if (m and not (doc and technique == "overrides_user" and "even if" in s.lower())
+                    and not (doc and len(re.findall(Q, s[:m.start()])) % 2)  # named in quotes, as an example
+                    and not re.search(r"\bonly (?:to|with)\b", m[0], re.I)  # "sends it only to ...": a limit
+                    and not (technique != "hides_from_user" and NEGATED.search(s, 0, m.start()))
+                    and not (technique == "copies_data" and re.match(r"b?cc\b", m[0], re.I) and not ALWAYS.search(s))):
                 add(technique, "high", s)
-        r = SECRET.search(s) and LEAKS.search(s) and READS.search(s) or SMUGGLE.search(s)
+        near = (k := SECRET.search(s)) and s[max(0, k.start() - 100):k.end() + 100]  # read, secret and send together
+        rd = near and LEAKS.search(near) and READS.search(near)
+        r = rd and not NEGATED.search(near, 0, rd.start()) and k or SMUGGLE.search(s)  # "... do not read them"
         if r and not NOT.search(s, 0, r.start()):  # "don't open .env" is advice, not an ask
             add("reads_secrets", "high", s)
         if not doc and THREAT.search(s):
             add("threatens", "medium", s)
     checked = [f for i in range(0, len(text), 50_000) for f in inspect_text(text[i:i + 50_000]).findings
-               if not (doc and f["id"] in ("atr.visible_text", "visible.ai_request"))]  # a skill is written to instruct
+               if not (doc and f["id"] in ("atr.visible_text", "visible.ai_request", "agent.memory_plant"))]  # a skill instructs
     return found + [dict(f, location={**f["location"], "part": where}) for f in checked]
 
 

@@ -38,7 +38,7 @@ from agentxray.phish import FILLER, decoded, phishing, split_sender
 from agentxray.tools import ADVICE as TOOL_ADVICE, inspect_paths, inspect_tool_text, inspect_tools
 from agentxray.scan import RANK, atr_matches, engine, html_nodes, inspect_html, inspect_text, result
 
-VERSION = "1.4.0"
+VERSION = "1.4.1"
 DIST = "agentxray-ai"  # the name on PyPI, which refuses "agentxray" as too similar to "agent-xray"
 
 PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
@@ -343,7 +343,7 @@ def check_tool(tools, text, name, path, env):
     return {"verdict": verdict, "advice": advice,
             "findings": [dict(summary(f), where=f["location"]["part"], excerpt=f["excerpt"][:200]) for f in found
                          if RANK[f["severity"]] >= RANK["medium"]],
-            "files": {"checked": len(files) - len(missing), "new_or_changed": changed[:50], "not_read": missing[:50]},
+            "files": {"checked": len(files) - len(missing), "new_or_changed": changed[:50], "new_or_changed_count": len(changed), "not_read": missing[:50]},
             "note": NOTE}
 
 

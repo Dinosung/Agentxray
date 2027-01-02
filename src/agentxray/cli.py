@@ -83,7 +83,7 @@ def tools_cmd(a):
             ids[f"{f['id']} {f['severity']}"] = ids.get(f"{f['id']} {f['severity']}", 0) + 1
         out = {"note": "Counts and ids only: no text or file names. You can share it.", "agentxray": server.VERSION,
                "verdict": out.get("verdict"), "files": out.get("files", {}).get("checked", 0),
-               "new_or_changed": len(out.get("files", {}).get("new_or_changed", [])),
+               "new_or_changed": out.get("files", {}).get("new_or_changed_count", 0),
                "not_read": len(out.get("files", {}).get("not_read", [])), "findings": ids}
     print(json.dumps(out, indent=2, ensure_ascii=False))
     return {"ok": 0, "caution": 1}.get(out.get("verdict"), 2)
