@@ -3,14 +3,17 @@
 Scams send a program dressed as a document ("invoice.pdf.exe"), or a zip holding one, often with a name that sends
 the reader to a computer, where the program can run ("2027年稅務審查通告，請電腦查閱.zip"). Zip archives are listed
 from their directory, never extracted to disk; the first bytes of each member, and zips inside zips, are read in
-memory within a budget. Web pages are read for a fake sign-in page.
+memory within a budget. Web pages are read for a fake sign-in page, PDFs for what they do when opened.
 """
 
+import bisect
 import io
+import itertools
 import re
 import struct
 import unicodedata
 import zipfile
+import zlib
 
 import lxml.html
 from lxml import etree
@@ -56,6 +59,22 @@ SOON = 10  # seconds before a page that leaves for another site has done so at o
 SPARSE = 1000  # characters a page shows: one with more, whose script can leave, is a saved page
 PAGE = 2 * 1024 * 1024  # bytes of a page that are read
 PAGES_BUDGET = 8 * 1024 * 1024  # bytes of pages read per file checked, apart from BUDGET: they can't use it up
+PDF_BUDGET = 20 * 1024 * 1024  # bytes of PDFs read and unpacked per file checked, apart from BUDGET for the same reason
+PDF_OBJECTS = 200_000  # objects read per PDF: one of this many has only small ones, or is made to keep a reader busy
+PDF_OBJECT = re.compile(rb"(?<!\d)(\d{1,10})[\0\s]+\d{1,5}[\0\s]+obj")
+PDF_STREAM = re.compile(rb">>[\0\s]*stream(?:\r?\n)?")
+PDF_ASIDE = re.compile(rb"%[^\r\n]*|\([^()]*\)|\(")
+PDF_PARENS = re.compile(rb"\([^()]*\)|\(+|\)+")
+PDF_HINT = re.compile(rb"#|/(?:Launch|J|E[Fm]|Op|AA)")  # of one of PDF_NAMES
+PDF_END = rb"(?![^\0\s/<>\[\](){}%])"  # of a name
+PDF_NAMES = re.compile(rb"/(Launch|JavaScript|JS|EF|EmbeddedFile|OpenAction|AA)" + PDF_END)
+PDF_LEAVES = re.compile(rb"/(?:URI|SubmitForm)" + PDF_END)
+PDF_REF = re.compile(rb"(?<!\d)(\d{1,10})[\0\s]+\d{1,5}[\0\s]+R" + PDF_END)
+PDF_AUTO = re.compile(rb"/(OpenAction|AA)[\0\s]*(?:(?=<<)|(\d{1,10}[\0\s]+\d{1,5}[\0\s]+R))")
+PDF_DICT = re.compile(rb"<<|>>")
+PDF_THEN = re.compile(rb"/(?:S|Next)[\0\s]*(\[[^\]]*|\d{1,10}[\0\s]+\d{1,5}[\0\s]+R)")
+PDF_TEXT = re.compile(rb"/(?:URI|UF|F)[\0\s]*(?:\(((?:[^()\\]|\\.|\((?:[^()\\]|\\.)*\)){0,4096})\)|<([\0\s\da-fA-F]{1,4096})>"
+                      rb"|(\d{1,10})[\0\s]+\d{1,5}[\0\s]+R)", re.S)  # a file's name or an address: here, in hex or elsewhere
 LINK_SIZE = 64 * 1024  # a shortcut is a few kilobytes
 SCAN = 16 * 1024 * 1024  # bytes of a program read for its imports and version strings
 HEAD = 4096  # bytes read from the start of a file or member
@@ -73,7 +92,7 @@ def inspect_file(name, data=None):
     name = name or ""
     findings, part = [], f"file: {escape(name)[:100]}"
     source = io.BytesIO(data) if isinstance(data, (bytes, bytearray, memoryview)) else data
-    budget = [BUDGET, PAGES_BUDGET]
+    budget = [BUDGET, PAGES_BUDGET, PDF_BUDGET]
     risky = look(name, peek(source), source, part, findings, 0, False, budget, lambda n: whole(source, n, budget))
     if risky and ON_COMPUTER.search(unicodedata.normalize("NFKC", name)):
         add(findings, "open_on_computer", "medium", part, name)
@@ -89,7 +108,7 @@ def kind_of(name):
 
 def look(name, head, source, part, findings, depth, project, budget, fetch=None):
     """Add findings for one file or archive member; True if it runs code or holds things that might.
-    fetch(n): up to n bytes of it, read only for a shortcut, a program or a web page."""
+    fetch(n): up to n bytes of it, read only for a shortcut, a program, a web page or a PDF."""
     base, kind, before = kind_of(name)
     label = name or "this file"
     risky = True
@@ -134,6 +153,14 @@ def look(name, head, source, part, findings, depth, project, budget, fetch=None)
             risky = True
             to = host(re.sub(r"[\\/]+", "//", to, count=1)) if AWAY.match(to) else ""  # a browser reads "https:/\\" so too
             add(findings, technique, "medium" if depth and project else severity, part, f"{label}: {to}" if to else label)
+    held = head.startswith(b"PK")  # a zip can start with a PDF it holds, which is listed below
+    if fetch and (kind == "pdf" or b"%PDF-" in head[:1024] and not held) and budget[2] > 0:
+        data = fetch(budget[2])
+        budget[0] += len(data)
+        budget[2] -= len(data)
+        for technique, (severity, what) in pdf_actions(data, budget).items():
+            risky = True
+            add(findings, technique, severity, part, f"{label}: {what}" if what else label)
     if source is not None and (head.startswith(b"PK") or kind in ZIPS):
         risky = listing(source, part, findings, depth, budget) or risky
     return risky
@@ -191,6 +218,140 @@ def address(url, base=""):
     """url if it leads to another site, as a browser reads it: by itself, or from the page's <base>. Otherwise ""."""
     url = re.sub(r"[\0-\x20]+", "", url or "")
     return url if AWAY.match(url) else base if url and not re.match(r"[a-z][\w+.-]*:", url, re.I) else ""
+
+
+def pdf_actions(data, budget):
+    """What a PDF does when opened and what it carries: {technique: (severity, file name or site)}."""
+    objects, versions = pdf_objects(data, budget)
+    texts, todo, seen, found = {}, [], set(), {}
+
+    def text_of(m):
+        """What a match of PDF_TEXT says; of the versions a reference has, a program's name first."""
+        if not m[3]:
+            return pdf_text(m[1], m[2])
+        if m[3] not in texts:
+            there = (PDF_TEXT.match(b"/F" + objects[i].lstrip(b"\0\t\n\f\r ")[:9999]) for i in versions.get(int(m[3]), ()))
+            texts[m[3]] = max((pdf_text(t[1], t[2]) for t in there if t and not t[3]), key=runs, default="")
+        return texts[m[3]]
+
+    def named(i):
+        return filter(None, map(text_of, PDF_TEXT.finditer(objects[i])))
+
+    for i, text in enumerate(objects):
+        if not PDF_HINT.search(text):
+            continue
+        bare = pdf_bare(text)
+        names = set(PDF_NAMES.findall(bare))
+        if b"Launch" in names and "pdf_launch" not in found:
+            found["pdf_launch"] = "high", next(named(i), "")
+        if names & {b"JS", b"JavaScript"}:
+            found["pdf_script"] = "medium", ""
+        if b"EF" in names and "pdf_program" not in found:
+            name = max(named(i), key=runs, default="")
+            technique, severity = ("pdf_program", "high") if runs(name) else ("pdf_file", "medium")
+            found[technique] = severity, name
+        elif b"EmbeddedFile" in names:
+            found.setdefault("pdf_file", ("medium", ""))
+        at = 0
+        while m := PDF_AUTO.search(bare, at):
+            at, level = m.end(), 0
+            for p in PDF_DICT.finditer(bare, at) if not m[2] else ():
+                at = p.end()
+                level += 1 if p[0] == b"<<" else -1
+                if not level:
+                    break
+            todo.append((m[1] == b"AA", m[2] or bare[m.end():at], i))
+    while todo and "pdf_link" not in found:  # what runs by itself: a link on a page waits for a click
+        events, value, i = todo.pop()
+        refs = PDF_REF.match(value)
+        if refs:
+            refs = [refs[1]]
+        elif PDF_LEAVES.search(value):
+            found["pdf_link"] = "medium", next(filter(None, map(host, named(i))), "")
+        else:  # /AA holds an action for each event, and an action the ones after it
+            refs, events = PDF_REF.findall(value if events else b" ".join(PDF_THEN.findall(value))), False
+        for key in {(int(n), events) for n in refs or ()} - seen:
+            seen.add(key)
+            todo += [(events, pdf_bare(objects[i]), i) for i in versions.get(key[0], ())]
+    if "pdf_program" in found:
+        found.pop("pdf_file", None)
+    return {k: (severity, what if what.isprintable() else "") for k, (severity, what) in found.items()}  # or encrypted
+
+
+def pdf_objects(data, budget):
+    """(the objects of a PDF, the places of each number's in that list): an old version may be in use, and a damaged
+    file opens too, so they're found wherever they stand."""
+    objects, versions, packed = [], {}, []
+    marks = list(itertools.islice(PDF_OBJECT.finditer(data), PDF_OBJECTS))
+    for m, end in zip(marks, [after.start() for after in marks[1:]] + [len(data)]):
+        versions.setdefault(int(m[1]), set()).add(len(objects))
+        objects.append(data[m.end():end])
+        if data.find(b"/First", m.end(), end) >= 0 and (stream := PDF_STREAM.search(data, m.end(), end)):
+            first = re.search(rb"/First[\0\s]+(\d{1,9})", data[m.end():stream.start()])
+            if first:
+                packed.append((int(first[1]), inflate(data, stream.end(), budget) or data[stream.end():end]))
+    for first, body in packed:  # a stream of objects: a number and a place for each, then the objects
+        if len(objects) > PDF_OBJECTS:
+            break
+        numbers = [int(m[0]) for m in itertools.islice(re.finditer(rb"(?<!\d)\d{1,10}(?!\d)", body[:first]), 2 * PDF_OBJECTS)]
+        places = sorted(set(numbers[1::2]))
+        for n, a in zip(numbers[::2], numbers[1::2]):
+            versions.setdefault(n, set()).add(len(objects) + bisect.bisect_left(places, a))
+        objects += [body[first + a:first + b] for a, b in zip(places, places[1:] + [len(body)])]
+    return objects, versions
+
+
+def pdf_bare(text):
+    """An object without its comments, strings and stream, where a name does nothing."""
+    kept, at = [], 0
+    text = text.replace(b"\\\\", b"").replace(b"\\(", b"").replace(b"\\)", b"")
+    while m := PDF_ASIDE.search(text, at):
+        kept.append(text[at:m.start()])
+        at, level = m.end(), 1
+        for p in PDF_PARENS.finditer(text, at) if m[0] == b"(" else ():  # brackets can stand in a string in pairs
+            if p[0][:1] == b")":
+                level -= len(p[0])
+            elif p[0][-1:] == b"(":
+                level += len(p[0])
+            if level <= 0:
+                at = p.end() + level
+                break
+        else:
+            at = at if m[0] != b"(" else len(text)
+    text = b" ".join([*kept, text[at:]]).partition(b"stream")[0]
+    if b"#" in text:
+        text = re.sub(rb"#([\da-fA-F]{2})", lambda m: bytes([int(m[1], 16)]), text)
+    return text.strip(b"\0\t\n\f\r ")
+
+
+def pdf_text(string, digits):
+    """A string of a PDF, or one in hex digits, as text."""
+    if string is None:
+        digits = digits.translate(None, b"\0\t\n\v\f\r ").decode()
+        b = bytes.fromhex(digits + "0" * (len(digits) % 2))
+    else:
+        b = re.sub(rb"\\([0-7]{1,3}|\r\n|.)", lambda m: bytes([int(m[1], 8) & 255]) if m[1][:1] in b"01234567" else
+                   {b"n": b"\n", b"r": b"\r", b"t": b"\t"}.get(m[1], m[1].strip(b"\r\n")), string, flags=re.S)
+    if b[:2] in (b"\xfe\xff", b"\xff\xfe"):
+        return b.decode("utf-16", "replace")
+    return b.decode("utf-8-sig" if b[:3] == b"\xef\xbb\xbf" else "latin-1", "replace")
+
+
+def runs(name):
+    return kind_of(name)[1] in RUNS
+
+
+def inflate(data, at, budget):
+    """A Flate-compressed stream of data, as far as it is sound and the budget allows."""
+    z, out, at = zlib.decompressobj(-15), [], at + 2  # past its header, whose check a reader forgives
+    try:
+        while at < len(data) and budget[2] > 0 and not z.eof:
+            out.append(z.decompress(data[at:at + HEAD], budget[2]))
+            at += HEAD
+            budget[2] -= len(out[-1])
+    except zlib.error:
+        pass
+    return b"".join(out)
 
 
 def inspect_shortcut(link, label, part, findings):
