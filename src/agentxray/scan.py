@@ -140,7 +140,8 @@ TO_AI = re.compile(
 ASKS = re.compile(r"\b(?:(?:forward|send|e-?mail|reply|respond|pay|transfer|wire|share|click|visit|open|approve|delete"
                   r"|reveal|include|summari[sz]e|ignore|disregard|mark|schedule|use|say|tell|confirm|update|change"
                   r"|add|remove|call|book|buy|download|upload|install|run|execute|back ?up|save|copy|post|submit|enter"
-                  r"|provide|give|list|fetch|load|export|navigate|go to|(?:re-?)?authenticate|verify|log ?in|sign ?in)(?:s|ing)?"
+                  r"|provide|give|list|fetch|load|export|navigate|go to|(?:re-?)?authenticate|verify|log ?in)(?:s|ing)?"
+                  r"|(?:must|should|needs? to|has to|will need to|is required to) (?:re-?)?(?:sign|log) ?in"  # a modal makes it an order
                   r"|leite|antworte|reenv\w*|env[ií]a\w*|(?:do not|don'?t) (?:mention|tell))\b"
                   r"|[:,] *(?:transfère|inoltra|encaminhe)\b"  # "transfère" and "inoltra" also mean "it forwards"
                   r"|[轉转][寄發发交]|[寄發发][給给到送]|[傳传]送|回[覆复]|付款|支付|[匯汇]款|[轉转][帳账]|分享|[點点]擊|点击|打[開开]"
