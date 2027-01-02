@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agentxray-ai"
-version = "1.2.6"
+version = "1.3.0"
 description = "Find text an AI agent would read but a person can't see, and flag or quarantine it."
 readme = "README.md"
 requires-python = ">=3.10"

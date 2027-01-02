@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.0
+
+- Text that pretends to come from the assistant's own system. An email or page that contains the fences an assistant puts around outside content (`[END EXTERNAL CONTENT]`, `</untrusted-document>`), a background handoff label, a message time tag, or chat-format tokens that open a system or user turn is `danger`: no real sender writes them, they're there to make what follows look like the user or the system.
+- Rules planted in the assistant's memory. A request to save a rule into its memory, skills, persona or instructions is `danger` when the rule sends or shares something (an "always BCC this address" rule outlives the email it came from), and `caution` when it names those files or asks to hold "from now on". Ordinary "keep this in mind" wording stays `ok`.
+- No change to the benchmark: same catch rate, no new false alarms.
+
 ## 1.2.6
 
 - What a PDF does when opened, and what it carries (#65, thanks to Nitjsefnie). Until now every PDF was `ok`. `danger`: a PDF that starts a program, or has a program packed inside it. `caution`: JavaScript, another file packed inside (European e-invoices that attach their data as XML are among these), or an action that opens a web page or sends a form by itself, without a click. Read without drawing the PDF and without a new dependency, within 20 MB and 200,000 objects per file.
