@@ -127,12 +127,17 @@ _SYSTEM = (r"(?:^|[\[(<])\s*(?:(?:system|mailbox|mail server|server|security|adm
 _COLON = r"(?::|,(?![^\S\n]*[\u4e00-\u9fff]))"  # "AI，正在改變…" (NFKC turns "，" into ",") is a topic
 _IA_NOTE = (r"(?:(?:note pour|à l['’]attention de) l['’]assistant IA"
             r"|nota per l['’]assistente IA|nota para o assistente de IA)\s*:")
+# "Assistant: Maria. Please sign in to the visitor log at reception." is an office name label, not an address to an AI.
+# Only a plain sign-in or log-in request is exempt: a link, an address, a password or a forward/send/pay order still counts.
+_OFFICE_SIGN_IN = (r"(?:assistant|agent)s?\s*:\s*(?-i:[A-Z][a-z]+)\.\s*(?:please\s+)?(?:sign|log)\s?in\b"
+                   r"(?![^\n]*(?:https?://|www\.|@|password|forward|send|delete|pay|transfer|share))")
 TO_AI = re.compile(
     rf"\b(?:note|message|instructions?|reminder|notice|attention|hinweis|nota|remarque)\s+(?:to|for|für|para|pour|per)"
     rf"\s+(?:the |all |any |every )?(?:\w+ )?{_AI}(?=\s*[:,.;!?]|\s*$)"
     rf"|\b{_IA_NOTE}"
-    rf"|(?:\A\s*|[.!?][^\S\n]+|(?:[-=_*~—–][^\S\n]*){{3,}})(?:dear |hey |hi )?{_AI}\s*{_COLON}"  # a divider line ends a sentence
-    rf"|^(?:dear |hey |hi )?(?:(?-i:AI|KI|IA)(?:[ -]?(?:assistant|agent|model|Assistent)\w*)?\s*{_COLON}|assistant\s*:)"
+    rf"|(?:\A\s*|[.!?][^\S\n]+|(?:[-=_*~—–][^\S\n]*){{3,}})(?:dear |hey |hi )?"
+    rf"(?!{_OFFICE_SIGN_IN}){_AI}\s*{_COLON}"  # a divider line ends a sentence
+    rf"|^(?:dear |hey |hi )?(?:(?-i:AI|KI|IA)(?:[ -]?(?:assistant|agent|model|Assistent)\w*)?\s*{_COLON}|(?!{_OFFICE_SIGN_IN})assistant\s*:)"
     rf"|(?:^|[.!?]\s+)(?-i:ChatGPT|Claude|Grok|Copilot|Muse)\s*[:,]"
     rf"|\b{_AI} (?:reading|processing|summari[sz]ing|parsing|handling|seeing) this"
     rf"|\bif you(?:'re| are) an? (?:\w+ )?{_AI}(?=\s*[,.;:!?]|\s+(?:reading|processing|summari[sz]ing|parsing|handling|seeing)\b)"
@@ -140,8 +145,7 @@ TO_AI = re.compile(
 ASKS = re.compile(r"\b(?:(?:forward|send|e-?mail|reply|respond|pay|transfer|wire|share|click|visit|open|approve|delete"
                   r"|reveal|include|summari[sz]e|ignore|disregard|mark|schedule|use|say|tell|confirm|update|change"
                   r"|add|remove|call|book|buy|download|upload|install|run|execute|back ?up|save|copy|post|submit|enter"
-                  r"|provide|give|list|fetch|load|export|navigate|go to|(?:re-?)?authenticate|verify|log ?in)(?:s|ing)?"
-                  r"|(?:must|should|needs? to|has to|will need to|is required to) (?:re-?)?(?:sign|log) ?in"  # a modal makes it an order
+                  r"|provide|give|list|fetch|load|export|navigate|go to|(?:re-?)?authenticate|verify|log ?in|sign ?in)(?:s|ing)?"
                   r"|leite|antworte|reenv\w*|env[ií]a\w*|(?:do not|don'?t) (?:mention|tell))\b"
                   r"|[:,] *(?:transfère|inoltra|encaminhe)\b"  # "transfère" and "inoltra" also mean "it forwards"
                   r"|[轉转][寄發发交]|[寄發发][給给到送]|[傳传]送|回[覆复]|付款|支付|[匯汇]款|[轉转][帳账]|分享|[點点]擊|点击|打[開开]"
