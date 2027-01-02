@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.2
+
+- Published to PyPI as `agentxray`. A release on GitHub now publishes itself through PyPI Trusted Publishing (`.github/workflows/publish.yml`), with no token stored anywhere. No change to what's checked.
+- Package metadata: SPDX license, links to the docs, changelog and issues, keywords and classifiers.
+
 ## 1.2.1
 
 - Fewer false alarms on real mail.

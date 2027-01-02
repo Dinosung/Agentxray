@@ -2,13 +2,13 @@
 
 **幫 AI 助理的收件匣照 X 光。** Agentxray 會在 AI 助理處理郵件之前，找出藏在郵件裡的指令和釣魚詐騙。
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/Dinosung/Agentxray/blob/main/LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
-[![Version 1.2.1](https://img.shields.io/badge/version-1.2.1-green.svg)](https://github.com/Dinosung/Agentxray/releases)
+[![Version 1.2.2](https://img.shields.io/badge/version-1.2.2-green.svg)](https://github.com/Dinosung/Agentxray/releases)
 [![Open source](https://img.shields.io/badge/open%20source-yes-brightgreen.svg)](https://github.com/Dinosung/Agentxray)
 [![No server needed](https://img.shields.io/badge/runs-locally-lightgrey.svg)](#隱私)
 
-[English](README.md) | 中文（繁體／简体）
+[English](https://github.com/Dinosung/Agentxray/blob/main/README.md) | 中文（繁體／简体）
 
 ## 為什麼需要它
 
@@ -107,12 +107,12 @@ Agentxray 會從真實信箱學到哪些檢查容易誤判，而且不需要任�
 
 ## 一起參與
 
-發現漏抓的詐騙信，或是誤判？請[開一個 issue](https://github.com/Dinosung/Agentxray/issues/new/choose)。想補充詐騙手法、品牌或語言？請看 [CONTRIBUTING.md](CONTRIBUTING.md)。非常歡迎喜歡資安的朋友。
+發現漏抓的詐騙信，或是誤判？請[開一個 issue](https://github.com/Dinosung/Agentxray/issues/new/choose)。想補充詐騙手法、品牌或語言？請看 [CONTRIBUTING.md](https://github.com/Dinosung/Agentxray/blob/main/CONTRIBUTING.md)。非常歡迎喜歡資安的朋友。
 
 ## 給開發者
 
-Agentxray 也是 Python 函式庫、命令列工具、MCP 伺服器、Agent Skill 和郵件過濾器，還能檢查網頁和寄出的內容。詳見[完整說明（英文）](docs/reference.md)。
+Agentxray 也是 Python 函式庫、命令列工具、MCP 伺服器、Agent Skill 和郵件過濾器，還能檢查網頁和寄出的內容。詳見[完整說明（英文）](https://github.com/Dinosung/Agentxray/blob/main/docs/reference.md)。
 
 ## 授權
 
-[MIT](LICENSE)。可以自由使用、修改和分享。
+[MIT](https://github.com/Dinosung/Agentxray/blob/main/LICENSE)。可以自由使用、修改和分享。

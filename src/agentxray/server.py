@@ -37,7 +37,7 @@ from agentxray.mail import attachment_files, extras, inspect_email
 from agentxray.phish import FILLER, decoded, phishing, split_sender
 from agentxray.scan import RANK, atr_matches, engine, html_nodes, inspect_html, inspect_text, result
 
-VERSION = "1.2.1"
+VERSION = "1.2.2"
 
 PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 MAX_CHECK = 50_000  # characters of text (visible and hidden) per check: about 2 s per 10,000
