@@ -335,5 +335,5 @@ def hidden_filler(nodes):
     """Characters of hidden text, leaving out comments, attributes and link URLs (Outlook markup, alt text, previews,
     article slugs) and copies of visible text (a newsletter's mobile layout)."""
     visible = normalize(" ".join(t for t, _, region in nodes if not region))
-    return sum(len(n) for t, _, region in nodes if region and not region[1].startswith(("attr_", "html_comment", "link_text"))
+    return sum(len(n) for t, _, region in nodes if region and not region[1].startswith(("attr_", "html_comment", "link_text", "marker_tag"))
                for n in [normalize(t)] if n not in visible)

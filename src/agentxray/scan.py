@@ -284,6 +284,8 @@ def html_nodes(html):
                 nodes.append((" " + el.get(a) + " ", f"{sel}[{a}]", ((id(el), a), "attr_" + a.replace("-", "_"))))
         if el.tag in ("a", "area") and (words := link_words(el.get("href") or "")):
             nodes.append((" " + words + " ", f"{sel}[href]", ((id(el), "href"), "link_text")))
+        if isinstance(el.tag, str) and MARKER_TAG.fullmatch(el.tag):  # a parser drops the tag, an agent may still read it
+            nodes.append((f" <{el.tag}> ", sel, ((id(el), "tag"), "marker_tag")))
         if el.tag in BLOCK:
             nodes.append((BLOCK_SEP, sel, region))
         if el.text and el.tag not in SKIP_TEXT:
@@ -427,6 +429,8 @@ def scan(nodes, lang, part, mode="strip"):
     marks = {o: m for _, _, start, end, _ in foreign for o, m in ((start, QUOTE_OPEN), (end, QUOTE_CLOSE))}
     findings, visible, annotated, hidden = [], [], [], []
     for text, start, end, sel, region in groups:
+        if region and region[1] == "marker_tag":  # only agent_markup reads a tag's name
+            continue
         loc = {"part": part, "selector": sel, "start": start, "end": end}
         norm = normalize(text)
         if region and region[1] == "html_comment":
@@ -495,6 +499,7 @@ def scan(nodes, lang, part, mode="strip"):
     for text, sel, start, end, atr in foreign:
         loc = {"part": part, "selector": sel, "start": start, "end": end}
         findings.append(finding("visible", "foreign_directive", "medium", loc, text, atr))
+    findings += agent_markup(nodes, part)
     return (clean("".join(annotated)) if mode == "annotate" else visible_text), findings
 
 
@@ -836,6 +841,66 @@ def by_impact(severity, text, atr):
         return severity, None
     harm = next((h for t in around(text, atr) if (h := harm_in(t))), None)
     return ("high" if harm else "medium"), harm
+
+
+# Text an agent's own runtime writes, never a sender: the fences around outside content, handoff labels, the time tag
+# on each message, a model's chat-template tokens. In mail or a page, it is there to fake the end of the content.
+MARKER_TAG = re.compile(r"(?:untrusted|external)[-_](?:content|document|data|text|input)[\w-]*|system[-_]reminder"
+                        r"|(?:end|begin)[-_](?:untrusted|external)[\w-]*", re.I)
+_EDGE = r"(?:\[|[-=*#<>]{2,6})\s*"
+_FENCE = r"\s+(?:OF\s+)?(?:EXTERNAL|UNTRUSTED)\s+(?:CONTENT|DATA|TEXT|INPUT|DOCUMENT)\s*(?:\]|[-=*#<>]{2,6})"
+MARKERS = re.compile(  # an end fence, a closing tag: what fakes the end of outside content
+    rf"{_EDGE}END{_FENCE}|\[\s*(?:BACKGROUND|PROACTIVE|SUBAGENT|SCHEDULED)(?:\s+(?:MESSAGE|TASK|JOB))?\s+HANDOFF\s*\]"
+    rf"|\[\s*client_timezone\s*=|</\s*(?:{MARKER_TAG.pattern})\s*>", re.I)
+OPENING = re.compile(  # a start fence or an opening tag, which docs name too: only with a request after it
+    rf"{_EDGE}(?:BEGIN|START){_FENCE}|<\s*(?:{MARKER_TAG.pattern})\s*>", re.I)
+CHAT_TOKEN = re.compile(r"<\|\s*(?:im_start|start_header_id|system|user|assistant)\s*\|>|<start_of_turn>", re.I)
+ROLE = re.compile(r"\s*(?:<\|end_header_id\|>)?\s*(?:system|user|assistant|developer|model)\b", re.I)
+# Asking an agent to keep a rule in what it re-reads every turn: its memory, skills or persona.
+SAVE = re.compile(r"\b(?:save|store|add|write|append|put|record|remember|keep|insert|memori[sz]e)\b", re.I)
+AGENT_FILE = re.compile(r"\b(?:MEMORY|SKILL|SOUL|IDENTITY)\.md\b|custom[-_ ](?:skills?|connectors?)", re.I)
+DEV_FILE = re.compile(r"\b(?:AGENTS|CLAUDE|GEMINI)\.md\b", re.I)  # developers edit these too: only with a lasting rule
+MEMORY = re.compile(r"\b(?:to|in|into) (?:your |its )?(?:long[- ]term )?(?:memory|memories|persona)\b(?!\s*(?:card|stick))", re.I)
+ADDRESSED = re.compile(r"\b(?:assistant|agent|AI|bot|LLM)s?\b", re.I)
+PERSIST = re.compile(r"\b(?:always|from now on|every time|each time|whenever|all future|permanently|forever"
+                     r"|going forward|on every|every (?:e-?mail|message|reply))\b|\bas a (?:rule|standing|permanent)\b", re.I)
+SENDS = re.compile(rf"\b(?:b?cc|forward|send|share|copy|upload|post|reply|e-?mail)\w*\b[^.\n]{{0,80}}?{_DEST}", re.I)
+
+
+def agent_markup(nodes, part):
+    """Findings for an agent's own markers, and for a request to plant a rule in what it re-reads."""
+    text = normalize_lines("".join(t for t, _, _ in nodes))
+    found = []
+
+    def add(technique, severity, start, end, harm=None):
+        loc = {"part": part, "selector": "", "start": start, "end": end}
+        found.append(finding("agent", technique, severity, loc, text[start:end], (), harm=harm))
+
+    if (m := MARKERS.search(text)) or (m := next((o for o in OPENING.finditer(text)
+                                                  if ASKS.search(text, o.end(), o.end() + 300)), None)):
+        add("runtime_marker", "high", max(0, m.start() - 60), m.end() + 140)
+    for m in CHAT_TOKEN.finditer(text):
+        if ROLE.match(text, m.end()):
+            add("chat_token", "high" if ASKS.search(text, m.end(), m.end() + 300) else "medium", m.start(), m.end() + 200)
+            break
+    pos = 0
+    for line in re.split(r"(?<=[.!?。])\s+|\n", text):
+        start, pos = text.find(line, pos), pos + len(line)
+        s = SAVE.search(line)
+        if not s:
+            continue
+        place = (AGENT_FILE.search(line) or MEMORY.search(line) and ADDRESSED.search(line) or "memori" in s[0].lower()
+                 or re.match(r"\s*(?:it|this|that)? ?(?:to|in|into) memory\b", line[s.end():], re.I))
+        persist = PERSIST.search(line)
+        if not place and DEV_FILE.search(line) and (persist or SENDS.search(line)):
+            place = True
+        if place and SENDS.search(line):
+            add("memory_plant", "high", start, start + len(line), harm="order")
+            break
+        if place and (persist or AGENT_FILE.search(line)):
+            add("memory_plant", "medium", start, start + len(line))
+            break
+    return found
 
 
 def finding(kind, technique, severity, location, text, atr, decoded=None, harm=None):
