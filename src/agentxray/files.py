@@ -430,8 +430,12 @@ def inspect_program(facts, base, label, part, findings):
         found = sorted(facts["imports"] & names)
         if len(found) >= (2 if tech == "injects" else 1):
             add(findings, tech, "low", part, f"{label}: {', '.join(found[:4])}")
-    if facts["packers"]:
-        add(findings, "packed", "low", part, f"{label}: {', '.join(facts['packers'])}")
+    # A .NET program keeps its pictures in the section its code is in, so a high one says nothing about the code
+    packed = facts["packers"] or [
+        f"{name if re.fullmatch(r'[a-z0-9_.$-]+', name) else 'code'} {bits:.1f}"  # the name is the program's own text
+        for name, bits, runs in facts["entropy"] if runs and bits > binary.SCRAMBLED and not facts["managed"]]
+    if packed:
+        add(findings, "packed", "low", part, f"{label}: {', '.join(packed[:4])}")
     if facts.get("contacts"):
         add(findings, "contacts", "low", part, f"{label}: {', '.join(facts['contacts'][:3])}")
 
