@@ -3,7 +3,7 @@
 Scams send a program dressed as a document ("invoice.pdf.exe"), or a zip holding one, often with a name that sends
 the reader to a computer, where the program can run ("2027年稅務審查通告，請電腦查閱.zip"). Zip archives are listed
 from their directory, never extracted to disk; the first bytes of each member, and zips inside zips, are read in
-memory within a budget.
+memory within a budget. Web pages are read for a fake sign-in page.
 """
 
 import io
@@ -12,8 +12,12 @@ import struct
 import unicodedata
 import zipfile
 
+import lxml.html
+from lxml import etree
+
 from agentxray import binary
-from agentxray.scan import escape, finding, result
+from agentxray.links import host
+from agentxray.scan import document, escape, finding, result
 
 # Opening these runs code on Windows or a Mac, or hands it to something that does
 RUNS = {"exe", "scr", "com", "pif", "bat", "cmd", "js", "jse", "vbs", "vbe", "wsf", "wsh", "hta", "lnk", "msi", "msp",
@@ -26,6 +30,7 @@ MANIFESTS = {"package.json", "setup.py", "pyproject.toml", "requirements.txt", "
 LINKS = {"url", "iqy", "slk", "scf", "website"}  # shortcuts that open a link, or a program the link points to
 UNREAD = {"rar", "7z", "iso", "img", "vhd", "vhdx", "dmg", "cab", "arj", "ace", "lzh", "gz", "tgz", "xz", "bz2"}
 MACROS = {"docm", "dotm", "xlsm", "xltm", "xlam", "pptm", "potm", "ppam", "ppsm", "sldm"}
+PAGES = {"htm", "html", "shtml", "xhtml", "svg"}  # opened by the browser, from the disk, where no link checker looks
 ZIPS = {"zip", "docx", "xlsx", "pptx", "jar", "apk"}
 BINARY = RUNS | {"dll", "sys", "so", "dylib", "bin", "o", "node", "pyd", "efi", "drv", "ocx", "jnilib", "bundle"}  # programs by name already
 SHOWN = {"pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "rtf", "csv", "jpg", "jpeg", "png", "gif", "heic",
@@ -36,6 +41,21 @@ ON_COMPUTER = re.compile(r"(?:電腦|电脑)\s*(?:版|上)?\s*(?:查閱|查阅|�
                          r"|(?:用|以|使用|在)\s*(?:電腦|电脑)|パソコンで|컴퓨터(?:에서|로)|\bPC\s*(?:で|版|에서)"
                          r"|\b(?:open|view|read|run)\b[^.\n]{0,24}\b(?:on|from|with|using) (?:a |an |your )?"
                          r"(?:pc|computer|desktop|laptop|windows)\b", re.I)
+# In a file opened from the disk, every address with a scheme or a host is another site
+AWAY = re.compile(r"(?:https?:|mailto:|[\\/]{2})", re.I)
+QUOTED = r"""["'`]((?:https?:)?(?:\\?/){2}(?!www\.w3\.org)[^"'`\s]+|aHR0c[\w+/=]*)"""  # an address, or base64 of one
+ADDRESS = re.compile(QUOTED.replace("(?:https?:)?", "https?:"), re.I)
+SENDS = re.compile(r"\bfetch\s*\(|XMLHttpRequest|sendBeacon|\.submit\s*\(\s*\)|\$\.(?:ajax|post)\s*\(|\baxios\b")
+UNPACKS = re.compile(r"(?:\bdocument\s*\.\s*write(?:ln)?|\beval)\s*\(\s*(?:(?:window|self)\s*\.\s*|(?:decodeURIComponent|escape|"
+                     r"unescape)\s*\(\s*)*atob\s*\("
+                     r"|\bunescape\s*\(\s*([\"'`])(?:(?!\1)[\s\S]){400}")  # a shorter one adds a script tag or a mail address
+LEAVES = re.compile(r"(?<![\w$.])(?:(?:window|document|self|top|parent)\s*\.\s*)?location\s*(?:(?:\.\s*href\s*)?=|"
+                    r"\.\s*(?:replace|assign)\s*\()\s*(?:(?:window\s*\.\s*)?atob\s*\(\s*)?" + QUOTED)
+REFRESH = re.compile(r"\s*(\d*)[\d.]*[\s;,]*(?:url\s*=)?[\s\"']*(.*)", re.I | re.S)
+SOON = 10  # seconds before a page that leaves for another site has done so at once
+SPARSE = 1000  # characters a page shows: one with more, whose script can leave, is a saved page
+PAGE = 2 * 1024 * 1024  # bytes of a page that are read
+PAGES_BUDGET = 8 * 1024 * 1024  # bytes of pages read per file checked, apart from BUDGET: they can't use it up
 LINK_SIZE = 64 * 1024  # a shortcut is a few kilobytes
 SCAN = 16 * 1024 * 1024  # bytes of a program read for its imports and version strings
 HEAD = 4096  # bytes read from the start of a file or member
@@ -53,7 +73,7 @@ def inspect_file(name, data=None):
     name = name or ""
     findings, part = [], f"file: {escape(name)[:100]}"
     source = io.BytesIO(data) if isinstance(data, (bytes, bytearray, memoryview)) else data
-    budget = [BUDGET]
+    budget = [BUDGET, PAGES_BUDGET]
     risky = look(name, peek(source), source, part, findings, 0, False, budget, lambda n: whole(source, n, budget))
     if risky and ON_COMPUTER.search(unicodedata.normalize("NFKC", name)):
         add(findings, "open_on_computer", "medium", part, name)
@@ -69,7 +89,7 @@ def kind_of(name):
 
 def look(name, head, source, part, findings, depth, project, budget, fetch=None):
     """Add findings for one file or archive member; True if it runs code or holds things that might.
-    fetch(n): up to n bytes of it, read only for a shortcut or a program."""
+    fetch(n): up to n bytes of it, read only for a shortcut, a program or a web page."""
     base, kind, before = kind_of(name)
     label = name or "this file"
     risky = True
@@ -105,9 +125,72 @@ def look(name, head, source, part, findings, depth, project, budget, fetch=None)
         facts = binary.program_facts(fetch(SCAN))
         if facts:
             inspect_program(facts, base, label, part, findings)
+    if fetch and kind in PAGES and budget[1] > 0:
+        page = fetch(min(PAGE, budget[1]))
+        budget[0] += len(page)
+        budget[1] -= len(page)
+        technique, severity, to = login_page(page) or ("", "", "")
+        if technique and not (depth and project and severity == "medium"):  # a code project has its own sign-in pages
+            risky = True
+            to = host(re.sub(r"[\\/]+", "//", to, count=1)) if AWAY.match(to) else ""  # a browser reads "https:/\\" so too
+            add(findings, technique, "medium" if depth and project else severity, part, f"{label}: {to}" if to else label)
     if source is not None and (head.startswith(b"PK") or kind in ZIPS):
         risky = listing(source, part, findings, depth, budget) or risky
     return risky
+
+
+def login_page(data):
+    """(technique, severity, address) for a page that asks for a password, unpacks itself or leaves at once, or None."""
+    text = data.decode("utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8", "replace").replace("\0", "")
+    root = document(text, lxml.html.HTMLParser(huge_tree=True))  # browsers nest deeper than libxml2 does by itself
+    if root is None:
+        return None
+    base, form, sends, asks, scripts, at_once, leaves, shown = "", None, {}, set(), [], [], [], 0
+    for n, el in enumerate(root.iter(etree.Element)):
+        tag = el.tag.rpartition(":")[2]  # an SVG can write <html:input>
+        if tag == "base":
+            base = base or address(el.get("href"))
+        elif tag == "form":  # open until the next one: browsers keep it so through wrong nesting, libxml2 doesn't
+            form = el.get("id") or n
+            sends.setdefault(form, []).append(el.get("action"))
+        elif tag in ("input", "button"):
+            owner = el.get("form") or form
+            sends.setdefault(owner, []).append(el.get("formaction"))
+            if (el.get("type") or "").strip().lower() == "password":
+                asks.add(owner)
+        elif tag == "meta" and (el.get("http-equiv") or "").strip().lower() == "refresh":
+            seconds, url = REFRESH.match(el.get("content") or "").groups()
+            if el.getparent().tag != "noscript" and int(seconds[:9] or 0) <= SOON and address(url):
+                leaves.append(address(url))
+        if tag == "script":
+            at_once.append("".join(el.itertext()))
+        elif tag != "style":
+            shown += len((el.text or "").strip())
+        shown += len((el.tail or "").strip())
+        for key, value in el.items():
+            if key.startswith("on"):
+                (at_once if key in ("onload", "onerror") else scripts).append(value)
+    scripts += at_once
+    if asks:
+        targets = [address(url, base) for owner in asks for url in sends.get(owner, ())]
+        for s in scripts:
+            if (call := SENDS.search(s)) and (m := ADDRESS.search(s, call.start()) or ADDRESS.search(s)):
+                targets.append(m[1])
+        if any(targets):
+            return "fake_sign_in", "high", next(filter(None, targets))
+    if any(map(UNPACKS.search, scripts)):
+        return "unpacks_page", "high", ""
+    if asks:
+        return "asks_password", "medium", ""
+    if shown < SPARSE:
+        leaves += [m[1] for s in at_once if (m := LEAVES.search(s))]
+    return ("redirects", "medium", leaves[0]) if leaves else None
+
+
+def address(url, base=""):
+    """url if it leads to another site, as a browser reads it: by itself, or from the page's <base>. Otherwise ""."""
+    url = re.sub(r"[\0-\x20]+", "", url or "")
+    return url if AWAY.match(url) else base if url and not re.match(r"[a-z][\w+.-]*:", url, re.I) else ""
 
 
 def inspect_shortcut(link, label, part, findings):

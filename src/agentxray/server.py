@@ -84,7 +84,7 @@ TOOLS = [
     {"name": "check_file", "description": "Check a file before opening it, extracting it or telling the user "
      "it's safe: an email attachment, a download, a file someone sent in a chat. Pass path (where you saved it) and "
      "name (its file name as sent), or only name if you can't save it. Finds programs, programs dressed as "
-     "documents, and what a zip holds, without opening or extracting anything. Returns verdict and advice.",
+     "documents, fake sign-in pages, and what a zip holds, without opening or extracting anything. Returns verdict and advice.",
      "inputSchema": {"type": "object", "properties": {"path": _S, "name": _S}, "additionalProperties": False}},
     {"name": "check_outgoing", "description": "Call before anything leaves: a URL to open, an image to show, "
      "an email, a form or API call. ok=false with advice if it would carry a canary or a protected secret out.",
@@ -627,6 +627,13 @@ FILE = {
     "nested_archive": "This archive holds another archive or disk image ({name}) that can't be looked inside.",
     "padded": "A file in this archive is inflated to a huge size, a trick to get past virus scanners.",
     "macros": "This Office document carries macros, code that runs if editing is enabled.",
+    "fake_sign_in": "A web page here asks for a password and sends it to another site ({name}). Fake sign-in pages are "
+                    "sent as files like this: don't enter anything in it.",
+    "unpacks_page": "{name} is a scrambled web page that writes itself when opened, which hides a fake sign-in page from "
+                    "scanners.",
+    "asks_password": "{name} is a web page that asks for a password without showing where it goes. Real sign-in pages are "
+                     "on the company's own site, not in a file.",
+    "redirects": "A web page here sends whoever opens it straight to another site ({name}).",
     "shortcut": "{name} is a shortcut file: opening it follows a link that can lead to a program or a fake page.",
     "shortcut_encoded": "A shortcut runs a hidden, encoded command when opened ({name}): a common way to install malware.",
     "shortcut_remote": "A shortcut fetches and runs something from the internet when opened ({name}).",
@@ -665,8 +672,8 @@ LINK_ADVICE = ("Don't open its links, sign in, pay or enter any details, and don
 LINK_CAUTION = ("Before the user follows it, signs in, pays or contacts anyone it names, tell them what looks wrong: "
                 "to check, they should go to the organisation's official site or app themselves instead.")
 RUN_ADVICE = ("Don't open, extract or run this file, and don't tell the user it's safe. Warn them: opening it can run "
-              "a program that takes over their computer or accounts. If it came from someone they know, that person's "
-              "account may be hacked: they should confirm another way.")
+              "a program, or show a fake sign-in page, that takes over their computer or accounts. If it came from "
+              "someone they know, that person's account may be hacked: they should confirm another way.")
 OPEN_ADVICE = ("Don't open or extract this file without asking the user, and tell them why. If they weren't expecting "
                "it, they should confirm with the sender another way.")
 
