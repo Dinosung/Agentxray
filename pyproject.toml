@@ -1,15 +1,32 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "agentxray"
-version = "1.2.1"
+version = "1.2.2"
 description = "Find text an AI agent would read but a person can't see, and flag or quarantine it."
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Dinosung" }]
+keywords = ["prompt-injection", "phishing", "ai-agents", "email", "security", "mcp"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: End Users/Desktop",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Topic :: Communications :: Email",
+    "Topic :: Security",
+]
 dependencies = ["pyatr==0.5.1", "lxml>=4.9"]
+
+[project.urls]
+Homepage = "https://github.com/Dinosung/Agentxray"
+Documentation = "https://github.com/Dinosung/Agentxray/blob/main/docs/reference.md"
+Changelog = "https://github.com/Dinosung/Agentxray/blob/main/CHANGELOG.md"
+Issues = "https://github.com/Dinosung/Agentxray/issues"
 
 [project.optional-dependencies]
 test = ["pytest", "pyflakes"]

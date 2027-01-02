@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
-[![Version 1.2.1](https://img.shields.io/badge/version-1.2.1-green.svg)](https://github.com/Dinosung/Agentxray/releases)
+[![Version 1.2.2](https://img.shields.io/badge/version-1.2.2-green.svg)](https://github.com/Dinosung/Agentxray/releases)
 [![Open source](https://img.shields.io/badge/open%20source-yes-brightgreen.svg)](https://github.com/Dinosung/Agentxray)
 [![No server needed](https://img.shields.io/badge/runs-locally-lightgrey.svg)](#privacy)
 [![M8ven Score](https://m8ven.ai/badge/mcp/dinosung-agentxray-z2kk3p?v=7fc1add46b11ff715bda8a20ecbf4e14)](https://m8ven.ai/mcp/dinosung-agentxray-z2kk3p?s=readme)
