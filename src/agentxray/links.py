@@ -80,6 +80,7 @@ SITES = {
     ("永豐銀行",): ("sinopac.com", "dawho.tw"), ("上海商銀",): ("scsb.com.tw",), ("凱基銀行",): ("kgibank.com.tw", "kgibank.com"),
     ("聯邦銀行",): ("ubot.com.tw",), ("新光銀行",): ("skbank.com.tw",), ("將來銀行",): ("nextbank.com.tw",),
     ("樂天銀行",): ("rakuten-bank.com.tw",),
+    ("街口支付", "jkopay"): ("jkopay.com",),
     # Shops
     ("蝦皮",): ("shopee.tw", "shopee.com"), ("momo購物",): ("momoshop.com.tw", "momo.dm"), ("pchome",): ("pchome.com.tw",),
     ("露天拍賣",): ("ruten.com.tw",), ("line pay",): ("line.me", "linepay.com.tw", "line-apps.com"),
