@@ -579,3 +579,110 @@ def test_a_pdf_attached_to_an_email_is_checked():
     msg.add_attachment(pdf(LAUNCH), maintype="application", subtype="pdf", filename="invoice.pdf")
     out = check_email(raw=msg.as_bytes())
     assert out["verdict"] == "danger" and "cmd.exe" in " ".join(out["advice"])
+
+
+# Office files: macros in the old format, and a template or an object fetched from elsewhere
+
+def entry(name, kind=b"\2"):
+    """An entry of the directory of an old Office file: a name in 64 bytes, its length, what it is, and the rest."""
+    text = name.encode("utf-16-le") + b"\0\0"
+    return text.ljust(64, b"\0") + len(text).to_bytes(2, "little") + kind + b"\1" + b"\xff" * 12 + b"\0" * 48
+
+
+def ole(*parts):
+    return (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\0" * 16).ljust(512, b"\0") + entry("Root Entry", b"\5") + b"".join(parts)
+
+
+def slides(macros):
+    """What PowerPoint writes in every presentation: whether it has macros, and where."""
+    return entry("PowerPoint Document") + bytes.fromhex(f"1f00ff0314000000 020000040c000000 03000000 0{macros}000000 02000000")
+
+
+def rels(target, kind="attachedTemplate", mode=' TargetMode="External"', encoding="utf-8"):
+    office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    return (f'<?xml version="1.0" encoding="{encoding}"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/'
+            f'relationships"><Relationship Id="rId1" Type="{office}/{kind}" Target="{target}"{mode}/></Relationships>'
+            ).encode(encoding)
+
+
+def docx(part, at="word/_rels/settings.xml.rels"):
+    return zipped({"[Content_Types].xml": b"<Types/>", "word/document.xml": b"<w/>", at: part})
+
+
+@pytest.mark.parametrize("name, data", [
+    ("letter.doc", ole(entry("Macros", b"\1"), entry("VBA", b"\1"), entry("_VBA_PROJECT"), entry("dir"))),
+    ("budget.xls", ole(entry("_VBA_PROJECT_CUR", b"\1"), entry("VBA", b"\1"), entry("_vba_Project"))),
+    ("budget.xls", ole(entry("Book"), entry("_VBA_PROJECT", b"\1"))),  # Excel 95
+    ("slides.ppt", ole(slides(macros=1))),
+    ("letter.docx", ole(entry("_VBA_PROJECT"))),  # Word opens it by its bytes
+    ("letter.docx", docx(ole(entry("_VBA_PROJECT")), "word/settings.bin")),  # a document can call its macros anything
+])
+def test_macros_in_an_old_office_file_are_caution(name, data):
+    assert ids(inspect_file(name, data)) == {"file.macros": "medium"}
+
+
+def test_macros_are_reported_once():
+    found = inspect_file("letter.docx", docx(ole(entry("_VBA_PROJECT")), "word/vbaProject.bin")).findings
+    assert [f["id"] for f in found] == ["file.macros"]
+
+
+@pytest.mark.parametrize("name, data", [
+    ("letter.doc", ole(entry("WordDocument"), entry("1Table"))),
+    ("slides.ppt", ole(slides(macros=0))),
+    ("howto.doc", ole(entry("WordDocument"), "Malware keeps its code in _VBA_PROJECT, see the article.".encode("utf-16-le"))),
+    ("letter.doc", ole(entry("_VBA_PROJECT", b"\0"))),  # an entry no longer in use
+    ("howto.txt", entry("_VBA_PROJECT")),
+])
+def test_an_old_office_file_without_macros_stays_ok(name, data):
+    assert ids(inspect_file(name, data)) == {}
+
+
+@pytest.mark.parametrize("target, where", [
+    ("https://files.example.com/a.dotm", "files.example.com"),
+    ("HTTP:\\\\files.example.com\\a.dotm", "files.example.com"),
+    ("https://example.com@192.0.2.7:8080/a.dotm", "192.0.2.7"),
+    ("\\\\fileserver\\share\\a.dotm", "fileserver"),
+    ("//192.0.2.7/share/a.dotm", "192.0.2.7"),
+    ("\\\\files.example.com@SSL\\DavWWWRoot\\a.dotm", "files.example.com"),
+    ("\\\\?\\UNC\\fileserver\\share\\a.dotm", "fileserver"),
+    ("file://fileserver/share/a.dotm", "fileserver"),
+    ("file:///\\\\fileserver\\share\\a.dotm", "fileserver"),
+    ("file:///%5C%5Cfileserver%5Cshare%5Ca.dotm", "fileserver"),
+    (" mhtml:https://files.example.com/a.html!x-usc:https://files.example.com/a.html", "files.example.com"),
+])
+@pytest.mark.parametrize("kind", ["attachedTemplate", "oleObject", "frame"])
+def test_a_document_that_fetches_a_template_or_an_object_is_danger(target, where, kind):
+    r = inspect_file("letter.docx", docx(rels(target, kind)))
+    assert r.verdict == "quarantine" and ids(r) == {"file.remote_template": "high"}
+    assert where in r.findings[0]["excerpt"]
+
+
+def test_a_remote_template_is_found_however_its_list_is_written():
+    target = "https://files.example.com/a.dotm"
+    for part in (rels(target, encoding="utf-16"), rels(target.replace("h", "&#104;")), rels(target)[:-16],
+                 rels(target).replace(b"<Rel", b"<p:Rel").replace(b"</Rel", b"</p:Rel").replace(b"xmlns", b"xmlns:p")):
+        assert ids(inspect_file("letter.docx", docx(part, "word/_rels/SETTINGS.XML.RELS"))) == {"file.remote_template": "high"}
+
+
+@pytest.mark.parametrize("part", [
+    rels("https://example.com/", "hyperlink"),
+    rels("\\\\fileserver\\share\\prices.xlsx", "externalLinkPath"),
+    rels("https://example.com/a.dotm", mode=""),  # a part of the document itself, whatever it's called
+    rels("Normal.dotm"),
+    rels("../templates/letter.dotm"),
+    rels("C:\\Templates\\letter.dotm"),
+    rels("file:///C:\\Program%20Files\\Templates\\letter.dotm"),
+    rels("file://C:/Templates/letter.dotm"),
+    rels("file:///Users/kim/Templates/letter.dotm"),
+    rels("file://localhost/Users/kim/Templates/letter.dotm"),
+    rels("\\\\?\\C:\\Templates\\letter.dotm"),
+    b"", b"<", b"\0\1\2",
+])
+def test_a_document_with_links_or_a_template_of_its_own_computer_stays_ok(part):
+    assert ids(inspect_file("letter.docx", docx(part))) == {}
+
+
+def test_big_old_documents_dont_hide_a_program():
+    big = ole(b"\0" * (30 * 1024 * 1024))
+    data = zipped({**{f"{i}.doc": big for i in range(4)}, "zz.pdf": PROGRAM + b"\0" * (31 * 1024 * 1024)}, zipfile.ZIP_DEFLATED)
+    assert ids(inspect_file("letters.zip", data))["file.disguised"] == "high"
