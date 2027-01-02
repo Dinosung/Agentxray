@@ -37,7 +37,7 @@ from agentxray.mail import attachment_files, extras, inspect_email
 from agentxray.phish import FILLER, decoded, phishing, split_sender
 from agentxray.scan import RANK, atr_matches, engine, html_nodes, inspect_html, inspect_text, result
 
-VERSION = "1.2.3"
+VERSION = "1.2.4"
 DIST = "agentxray-ai"  # the name on PyPI, which refuses "agentxray" as too similar to "agent-xray"
 
 PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
@@ -225,7 +225,6 @@ def joined_attachments(items):
     return "\n\n".join(parts)
 
 
-REPO = "git+https://github.com/Dinosung/Agentxray"
 
 
 @functools.lru_cache(maxsize=None)
@@ -239,8 +238,7 @@ def stale_rules():
     pip = f'"{sys.executable}" -m pip'
     return None if have == want else (f"Agentxray's detection rules (pyatr {have}) don't match the ones it is tested with "
                                       f"({want}), so results may differ. Tell the user; whoever installed Agentxray can "
-                                      f'update it with: {pip} uninstall -y agentxray && {pip} install --upgrade "{REPO}" && '
-                                      f'{pip} install --force-reinstall --no-deps "{REPO}"')
+                                      f'update it with: {pip} uninstall -y agentxray && {pip} install --upgrade {DIST}')
 
 
 def call(name, args, env):

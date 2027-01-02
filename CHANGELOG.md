@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.4
+
+- Install and update from PyPI: `pip install agentxray-ai`. The setup and update messages, the docs, the Muse skill and the out-of-date-rules hint all use it. Updating is one `pip install --upgrade agentxray-ai` (after removing an old `agentxray` install), since PyPI versions always move forward.
+- A PyPI badge in both READMEs.
+- An assistant that remembered the old update command keeps installing from GitHub until it's sent the new update message once.
+
 ## 1.2.3
 
 - The PyPI package is named `agentxray-ai`, because PyPI refuses `agentxray` as too similar to the unrelated `agent-xray`. The command, the Python import and the GitHub repo stay `agentxray`. The update command now removes the old `agentxray` install first. An assistant that remembered the old command still updates fine, but should be sent the new update message once.

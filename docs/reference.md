@@ -47,7 +47,7 @@ Any `high` makes the verdict `quarantine`, any `medium` makes it `flag`, otherwi
 ## Install
 
 ```
-pip install "git+https://github.com/Dinosung/Agentxray"
+pip install agentxray-ai
 ```
 
 Python 3.10 or later.
@@ -64,7 +64,7 @@ Muse may ask you to approve the install. It saves the rule in its memory, so it 
 
 Paste the message yourself rather than pointing Muse at `skills/agentxray/SKILL.md`: Muse refused setup instructions read from that file as a possible attack. Agents that load Agent Skills can use the skill file instead.
 
-To update: tell Muse to run `~/workspace/.agentxray/bin/pip uninstall -y agentxray && ~/workspace/.agentxray/bin/pip install --upgrade "git+https://github.com/Dinosung/Agentxray" && ~/workspace/.agentxray/bin/pip install --force-reinstall --no-deps "git+https://github.com/Dinosung/Agentxray"`. Nothing updates on its own.
+To update: tell Muse to run `~/workspace/.agentxray/bin/pip uninstall -y agentxray && ~/workspace/.agentxray/bin/pip install --upgrade agentxray-ai`. Nothing updates on its own.
 
 Agents call it as `agentxray tool <name> <args.json>`, with the same tools and results as the MCP server below. Arguments go in a file, never on the command line, because email text can carry shell tricks. The exit code is the verdict: 0 ok, 1 caution, 2 danger, a blocked send or a bad call.
 
