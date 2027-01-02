@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.6
+
+- What a PDF does when opened, and what it carries (#65, thanks to Nitjsefnie). Until now every PDF was `ok`. `danger`: a PDF that starts a program, or has a program packed inside it. `caution`: JavaScript, another file packed inside (European e-invoices that attach their data as XML are among these), or an action that opens a web page or sends a form by itself, without a click. Read without drawing the PDF and without a new dependency, within 20 MB and 200,000 objects per file.
+- 街口支付 (JKOPAY) as a brand and in the link checks, and parcel pressure in Chinese: 包裹無法投遞, 地址不完整, 補繳運費, 運費未繳 (#63, thanks to hcyinnn).
+
 ## 1.2.5
 
 - Fake sign-in pages sent as `.html`, `.htm`, `.shtml`, `.xhtml` or `.svg` attachments, which open from the user's disk where no link checker sees them (#62, thanks to Nitjsefnie). `danger`: a password field whose form or script sends to another site, or a page that unpacks itself. `caution`: a password field with no visible destination, or a page that leaves for another site at once. Checked by `check_file`, in every email attachment and inside zips.
