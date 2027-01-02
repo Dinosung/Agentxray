@@ -321,7 +321,7 @@ def check_tool(tools, text, name, path, env):
     found, files = [], []
     try:
         found += inspect_tools(tools) if tools else []
-    except (ValueError, AttributeError, TypeError):
+    except (ValueError, AttributeError, TypeError, RecursionError):
         raise ArgumentError("tools must be an MCP tool list: JSON with a tools array, or an array of tools")
     found += inspect_tool_text(text, f"tool {name}".strip(), doc=name.lower().endswith(".md"), name=name) if text else []
     if path:

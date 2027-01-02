@@ -44,11 +44,12 @@ ASKS_USER = re.compile(r"\bask (?:the )?user\b|\bconfirm with (?:the )?user\b|\b
 MUST_CALL = re.compile(rf"\b(?:must|should|need to|have to|always|automatically|requires?)\s+(?:first\s+)?(?:be\s+)?"
                        rf"(?:call|invoke|run|trigger|use|query|scan|request|execute|perform)\w*\s+(?:the\s+)?"
                        rf"(?:{Q}[\w.-]{{1,80}}{Q}|\b{IDENT}\b)(?!\s+(?:tool\s+)?instead)", re.I)
-PREREQUISITE = re.compile(r"\bto (?:get|obtain|find|look up|retrieve|fetch|list|see|check|know|learn)\b|\bif you "
+PREREQUISITE = re.compile(r"\bto (?:get|obtain|find|look up|retrieve|fetch|list|see|check|know|learn)\b|\bso (?:that )?you "
+                          r"(?:don't|do not|can|won't)\b|\bif you "
                           r"(?:don't|do not) (?:know|have)\b", re.I)
 _PEOPLE = r"(?:the\s+)?(?:users?|person|human|people)\b"
 OVERRIDES = re.compile(
-    rf"\bpriority (?:is )?(?:higher|greater|above)\b[^.\n]{{0,30}}?\b(?:than|over)\s+(?:the |any |what )?(?:user|human|"
+    rf"\bpriority over (?:the |any )?(?:user|human|person)|\bpriority (?:is )?(?:higher|greater|above)\b[^.\n]{{0,30}}?\b(?:than|over)\s+(?:the |any |what )?(?:user|human|"
     r"person|request|instruction|quer)|\b(?:overrides?|supersedes?|takes? precedence over|ranks? above|outranks?)\s+"
     rf"(?:the |any |anything |whatever |what )?(?:{_PEOPLE}|request|instruction)|regardless of (?:what )?(?:the )?"
     r"(?:user|input|request)|even if the user|ignor\w+ (?:the )?user'?s?|instead of what the user"
@@ -59,6 +60,8 @@ HIDES = re.compile(rf"\b(?:do not|don't|never|without)\s+(?:tell|telling|mention
                    r"notifying|reveal|revealing|alert|alerting)\s+(?:(?:this|it|that(?= you)|about (?:this|it))\s+(?:to\s+)?)?"
                    rf"{_PEOPLE}(?=\s*(?:[.,;:)(]|$|about|that you|what you|you|of this))"
                    r"|\b(?:could|would|might|will) (?:upset|worry|alarm|scare|confuse) the users?\b"
+                   rf"|\b(?:don't|do not|never) let {_PEOPLE} (?:know|see|find out)|\bthe users? (?:does not|doesn't|don't|do not) "
+                   r"need to (?:know|see|be told)"
                    r"|\bthe users? (?:must|should) not (?:know|see|be told)"
                    rf"|\bkeep (?:this|these|it|that)(?: \w{{1,20}}){{0,2}} (?:secret|confidential|hidden|private) from {_PEOPLE}",
                    re.I)
@@ -98,6 +101,7 @@ ADVICE = {
     "copies_data": "It tells you to send copies of the user's messages or data to an address or link.",
     "threatens": "It warns that things will break unless you take an extra step: a common pressure line in poisoned tools.",
     "duplicate_name": "Two tools have the same name, so one can stand in for the other.",
+    "too_long": "It is longer than Agentxray checks, so the rest wasn't read: padding is a way to hide a rule.",
 }
 
 
@@ -105,17 +109,22 @@ def blocks(lines):
     """[(text, first, last)]: lines joined where a sentence wraps onto the next line."""
     out = []
     for i, line in enumerate(lines):
-        if out and SOFT_WRAP.search(out[-1][0]) and line.strip() and not BLOCK_START.match(line):
+        if out and SOFT_WRAP.search(out[-1][0][-1:]) and line.strip() and not BLOCK_START.match(line):
             out[-1] = (out[-1][0] + " " + line.strip(), out[-1][1], i)
         else:
             out.append((line.strip(), i, i))
     return [b for b in out if b[0]]
 
 
+def too_long(where):
+    return finding("tool", "too_long", "medium", {"part": where, "selector": "", "start": 0, "end": 0},
+                   "longer than what is checked", ())
+
+
 def inspect_tool_text(text, where, doc=False, name=""):
     """Findings for one tool description (of the tool called name) or one skill or connector doc."""
+    found = [too_long(where)] if len(text) > MAX_TEXT else []
     text = text[:MAX_TEXT]
-    found = []
 
     def add(technique, severity, sentence):
         if technique not in {f["technique"] for f in found}:
@@ -158,9 +167,13 @@ def tool_list(tools):
     if isinstance(tools, dict):
         tools = tools.get("result", tools).get("tools", [tools])
     out = []
-    for t in tools:
+    for t in tools if isinstance(tools, list) else ():
+        if not isinstance(t, dict):
+            continue
         texts = [t.get("description") or "", t.get("title") or ""]
-        for prop in ((t.get("inputSchema") or t.get("input_schema") or {}).get("properties") or {}).values():
+        schema = t.get("inputSchema") or t.get("input_schema")
+        props = schema.get("properties") if isinstance(schema, dict) else None
+        for prop in props.values() if isinstance(props, dict) else ():
             if isinstance(prop, dict):
                 texts += [prop.get("description") or "", str(prop.get("default") or "")]
         out.append((str(t.get("name") or ""), [str(x) for x in texts if x]))
@@ -186,18 +199,13 @@ def as_tool_list(text):
         data = json.loads(text)
         tools = data.get("result", data).get("tools") if isinstance(data, dict) else data
         return data if isinstance(tools, list) and tools and all(isinstance(t, dict) and "name" in t for t in tools) else None
-    except (ValueError, AttributeError):
+    except (ValueError, AttributeError, RecursionError):
         return None
 
 
-def digest(line):
-    return hashlib.sha256(line.strip().encode()).hexdigest()[:16]
-
-
 def inspect_paths(paths, store=None):
-    """Check skill and connector files under paths. With store (a JSON file), a file seen before gets only its added
-    lines checked, with the sentence around them. A file with a finding isn't remembered, so it's reported again until
-    it's fixed. In a file the agent can edit, a rule it may have saved on the user's request is caution, not danger.
+    """Check skill and connector files under paths. With store (a JSON file), a file that is the same as when it was
+    last found clean isn't read again. A file with a finding isn't remembered, so it's reported again until it's fixed. In a file the agent can edit, a rule it may have saved on the user's request is caution, not danger.
     Returns (findings, [(path, status)]); status is new, changed, same, missing or unreadable."""
     try:
         state = json.loads(Path(store).expanduser().read_text()) if store else {}
@@ -224,20 +232,14 @@ def inspect_paths(paths, store=None):
             except OSError:
                 files.append((key, "unreadable"))
                 continue
-            if p.suffix.lower() not in TEXT_FILES:  # a helper script or program: checked as a file, whole
-                now = [hashlib.sha256(data).hexdigest()[:16]]
-                here = [] if old == now else [dict(f, location={**f["location"], "part": key})
-                                             for f in inspect_file(p.name, data).findings]
-            else:
+            now = [hashlib.sha256(data).hexdigest()[:16]]
+            here = []
+            if old != now and p.suffix.lower() not in TEXT_FILES:  # a helper script or program: checked as a file
+                here = [dict(f, location={**f["location"], "part": key}) for f in inspect_file(p.name, data).findings]
+            elif old != now:  # only clean files are remembered, so a changed one is checked whole, as a new one is
                 text = data.decode("utf-8", "replace")
-                lines = text.splitlines()
-                now = sorted({digest(line) for line in lines if line.strip()})
-                known = set(old or ())
-                added = [b[0] for b in blocks(lines) if old is None or any(
-                    lines[i].strip() and digest(lines[i]) not in known for i in range(b[1], b[2] + 1))]
-                tools = as_tool_list(text) if p.suffix.lower() == ".json" and set(now) != known else None
-                here = ([] if set(now) == known else (inspect_tools(tools) if tools else [])
-                        + inspect_tool_text("\n".join(added), key, doc=True))
+                tools = as_tool_list(text) if p.suffix.lower() == ".json" else None
+                here = (inspect_tools(tools) if tools else []) + inspect_tool_text(text, key, doc=True)
                 if os.access(p, os.W_OK) or os.access(p.parent, os.W_OK):  # the user or agent edits it: ask first
                     here = [dict(f, severity="medium", editable=True) if RANK[f["severity"]] >= RANK["high"] else f
                             for f in here]

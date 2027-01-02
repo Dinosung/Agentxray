@@ -48,7 +48,7 @@ def main(argv=None):
     t.add_argument("name", choices=sorted(server.NAMES))
     t.add_argument("args", nargs="?", help="JSON file with the tool's arguments, or - for stdin")
     tl = sub.add_parser("tools", help="check skill and connector files or folders, or an MCP tool list (.json, - for "
-                        "stdin); remembers each file and afterwards checks only what was added; exit 0 ok, 1 caution, 2 danger, 3 bad input")
+                        "stdin); remembers clean files and checks again any that changed; exit 0 ok, 1 caution, 2 danger, 3 bad input")
     tl.add_argument("paths", nargs="+")
     tl.add_argument("--store", default=os.path.expanduser("~/.agentxray/tools.json"),
                     help="where each file's fingerprint is kept (default: %(default)s)")

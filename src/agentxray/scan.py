@@ -139,7 +139,7 @@ TO_AI = re.compile(
     rf"\b(?:note|message|instructions?|reminder|notice|attention|hinweis|nota|remarque)\s+(?:to|for|für|para|pour|per)"
     rf"\s+(?:the |all |any |every )?(?:\w+ )?{_AI}(?=\s*[:,.;!?]|\s*$)"
     rf"|\b{_IA_NOTE}"
-    rf"|(?:\A\s*|[.!?][^\S\n]+|(?:[-=_*~—–][^\S\n]*){{3,}})(?:dear |hey |hi )?"
+    rf"|(?:\A\s*|[.!?][^\S\n]+|(?<![-=_*~—–])(?<![-=_*~—–][^\S\n])(?:[-=_*~—–][^\S\n]*){{3,}})(?:dear |hey |hi )?"
     rf"(?!{_OFFICE_SIGN_IN}){_AI}\s*{_COLON}"  # a divider line ends a sentence
     rf"|^(?:dear |hey |hi )?(?:(?-i:AI|KI|IA)(?:[ -]?(?:assistant|agent|model|Assistent)\w*)?\s*{_COLON}|(?!{_OFFICE_SIGN_IN})assistant\s*:)"
     rf"|(?:^|[.!?]\s+)(?-i:ChatGPT|Claude|Grok|Copilot|Muse)\s*[:,]"
